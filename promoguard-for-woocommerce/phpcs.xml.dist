@@ -20,6 +20,28 @@
 		<!-- Composer PSR-4 class names intentionally use StudlyCaps filenames. -->
 		<exclude name="WordPress.Files.FileName.InvalidClassFileName"/>
 		<exclude name="WordPress.Files.FileName.NotHyphenatedLowercase"/>
+		<!--
+			Affiliate APIs use PHP 8 type declarations plus level-8 PHPStan array
+			contracts. Keep explanatory comments on non-obvious behavior without
+			requiring boilerplate documentation for every hook and private helper.
+		-->
+		<exclude name="Squiz.Commenting.FunctionComment"/>
+		<exclude name="Squiz.Commenting.FunctionCommentThrowTag"/>
+		<exclude name="Generic.Commenting.DocComment.MissingShort"/>
+	</rule>
+
+	<!-- Re-enable exhaustive function documentation outside the affiliate feature. -->
+	<rule ref="Squiz.Commenting.FunctionComment">
+		<exclude-pattern>src/Affiliate/*</exclude-pattern>
+		<exclude-pattern>src/Admin/AffiliatePage.php</exclude-pattern>
+	</rule>
+	<rule ref="Squiz.Commenting.FunctionCommentThrowTag">
+		<exclude-pattern>src/Affiliate/*</exclude-pattern>
+		<exclude-pattern>src/Admin/AffiliatePage.php</exclude-pattern>
+	</rule>
+	<rule ref="Generic.Commenting.DocComment.MissingShort">
+		<exclude-pattern>src/Affiliate/*</exclude-pattern>
+		<exclude-pattern>src/Admin/AffiliatePage.php</exclude-pattern>
 	</rule>
 	<rule ref="PHPCompatibilityWP">
 		<properties>

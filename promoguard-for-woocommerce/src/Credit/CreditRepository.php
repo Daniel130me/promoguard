@@ -14,6 +14,9 @@ use Throwable;
 
 /** Persists currency-scoped balances and append-only ledger transactions. */
 final class CreditRepository implements CreditStore {
+	/** Whether the caller owns the active database transaction. */
+	private bool $join_existing_transaction = false;
+
 	/**
 	 * Configure site-scoped credit persistence.
 	 *
@@ -24,6 +27,32 @@ final class CreditRepository implements CreditStore {
 	/** Build a repository for the active WordPress site. */
 	public static function from_wordpress(): self {
 		return new self( TableNames::from_wordpress() );
+	}
+
+	/**
+	 * Grant credit inside a transaction already opened by a coordinating service.
+	 *
+	 * The caller is responsible for commit, rollback, lock ordering, and emitting
+	 * cache invalidation only after the encompassing transaction commits.
+	 */
+	public function grant_in_transaction(
+		int $user_id,
+		string $amount,
+		string $currency,
+		string $type,
+		string $source,
+		string $reference,
+		string $description
+	): CreditGrantResult {
+		if ( $this->join_existing_transaction ) {
+			throw new RuntimeException( 'Nested store-credit transaction participation is not supported.' );
+		}
+		$this->join_existing_transaction = true;
+		try {
+			return $this->grant( $user_id, $amount, $currency, $type, $source, $reference, $description );
+		} finally {
+			$this->join_existing_transaction = false;
+		}
 	}
 
 	/**
@@ -63,9 +92,12 @@ final class CreditRepository implements CreditStore {
 		$transactions = $this->tables->credit_transactions();
 		$now          = current_time( 'mysql', true );
 
+		$owns_transaction = ! $this->join_existing_transaction;
 		// Account locking serializes every balance change for this user and currency.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction boundaries cannot use the object cache.
-		$wpdb->query( 'START TRANSACTION' );
+		if ( $owns_transaction ) {
+			$wpdb->query( 'START TRANSACTION' );
+		}
 
 		try {
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin-owned table identifier; values are prepared.
@@ -109,9 +141,15 @@ final class CreditRepository implements CreditStore {
 			$existing_id = $wpdb->get_var( $existing_sql );
 			if ( null !== $existing_id ) {
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Commits cannot use the object cache.
-				$wpdb->query( 'COMMIT' );
+				if ( $owns_transaction ) {
+					$wpdb->query( 'COMMIT' );
+				}
 
-				return new CreditGrantResult( false, (string) $account['balance'], (int) $existing_id );
+				return new CreditGrantResult(
+					false,
+					CreditAmount::normalize( (string) $account['balance'] ),
+					(int) $existing_id
+				);
 			}
 
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin-owned table identifier; exact decimal and primary key are prepared.
@@ -164,13 +202,19 @@ final class CreditRepository implements CreditStore {
 			}
 
 			$transaction_id = (int) $wpdb->insert_id;
+			$balance        = CreditAmount::normalize( (string) $balance );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Commits cannot use the object cache.
-			$wpdb->query( 'COMMIT' );
+			if ( $owns_transaction ) {
+				$wpdb->query( 'COMMIT' );
+				do_action( 'promoguard_analytics_changed' );
+			}
 
-			return new CreditGrantResult( true, (string) $balance, $transaction_id );
+			return new CreditGrantResult( true, $balance, $transaction_id );
 		} catch ( Throwable $exception ) {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Rollbacks cannot use the object cache.
-			$wpdb->query( 'ROLLBACK' );
+			if ( $owns_transaction ) {
+				$wpdb->query( 'ROLLBACK' );
+			}
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The previous exception is diagnostic context, not rendered output.
 			throw new RuntimeException( 'Store-credit transaction failed.', 0, $exception );
 		}
@@ -201,7 +245,9 @@ final class CreditRepository implements CreditStore {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- One indexed balance lookup.
 		$balance = $wpdb->get_var( $sql );
 
-		return is_string( $balance ) || is_numeric( $balance ) ? (string) $balance : '0';
+		return is_string( $balance ) || is_numeric( $balance )
+			? CreditAmount::normalize( (string) $balance )
+			: '0';
 	}
 
 	/**

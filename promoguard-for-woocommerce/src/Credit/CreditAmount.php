@@ -104,6 +104,59 @@ final class CreditAmount {
 		return self::compare( $left, $right ) <= 0 ? self::normalize( $left ) : self::normalize( $right );
 	}
 
+	/** Return the whole-number quotient of two positive exact amounts. */
+	public static function quotient( string $dividend, string $divisor ): int {
+		$dividend = ltrim( self::scaled( $dividend ), '0' );
+		$divisor  = ltrim( self::scaled( $divisor ), '0' );
+		if ( '' === $divisor ) {
+			throw new InvalidArgumentException( 'Credit division requires a positive divisor.' );
+		}
+		if ( '' === $dividend || self::compare_integer_strings( $dividend, $divisor ) < 0 ) {
+			return 0;
+		}
+
+		$remainder = '';
+		$quotient  = '';
+		foreach ( str_split( $dividend ) as $digit ) {
+			$remainder = ltrim( $remainder . $digit, '0' );
+			$remainder = '' === $remainder ? '0' : $remainder;
+			$count     = 0;
+			while ( self::compare_integer_strings( $remainder, $divisor ) >= 0 ) {
+				$remainder = self::subtract_integer_strings( $remainder, $divisor );
+				++$count;
+			}
+			$quotient .= (string) $count;
+		}
+
+		$quotient = ltrim( $quotient, '0' );
+		$quotient = '' === $quotient ? '0' : $quotient;
+		if ( strlen( $quotient ) > 10 || (int) $quotient > 4294967295 ) {
+			throw new InvalidArgumentException( 'Spend-reward entitlement exceeds the supported award count.' );
+		}
+
+		return (int) $quotient;
+	}
+
+	/** Compare two unsigned integer strings. */
+	private static function compare_integer_strings( string $left, string $right ): int {
+		$left  = ltrim( $left, '0' ) ?: '0';
+		$right = ltrim( $right, '0' ) ?: '0';
+		return strlen( $left ) <=> strlen( $right ) ?: strcmp( $left, $right );
+	}
+
+	/** Subtract unsigned integer strings where left is at least right. */
+	private static function subtract_integer_strings( string $left, string $right ): string {
+		$right      = str_pad( $right, strlen( $left ), '0', STR_PAD_LEFT );
+		$borrow     = 0;
+		$difference = '';
+		for ( $index = strlen( $left ) - 1; $index >= 0; --$index ) {
+			$value  = (int) $left[ $index ] - (int) $right[ $index ] - $borrow;
+			$borrow = $value < 0 ? 1 : 0;
+			$difference = (string) ( $value < 0 ? $value + 10 : $value ) . $difference;
+		}
+		return ltrim( $difference, '0' ) ?: '0';
+	}
+
 	/** Convert one validated amount to a fixed-width eight-decimal digit string. */
 	private static function scaled( string $amount ): string {
 		$parts    = explode( '.', self::normalize( $amount ), 2 );

@@ -3,12 +3,14 @@
 PromoGuard groups native WooCommerce coupons into campaigns and applies shared
 customer eligibility rules across every coupon in a campaign.
 
-The project is in active development. Version `0.1.0-dev` is a private-beta
-codebase and is not ready for installation on production stores.
+Version `0.5.0` adds a native affiliate program with signed attribution,
+currency-safe commissions, manual bank-transfer withdrawals, and atomic
+store-credit conversion. No payment gateway is connected.
+Test every update on staging before installing it on a production store.
 
 ## Development requirements
 
-- PHP 8.1-8.4 (PHP 8.3 recommended)
+- PHP 8.1 or newer (tested through PHP 8.4; PHP 8.3 recommended)
 - Composer 2
 - Node.js 20-24 and npm 10+
 - Docker for the isolated `wp-env` environment
@@ -30,6 +32,8 @@ See [docs/ANALYTICS.md](docs/ANALYTICS.md) for metric definitions, filters,
 currency handling, caching, and campaign breakdowns.
 See [docs/PRIVACY.md](docs/PRIVACY.md) for stored data, WordPress privacy tools,
 retention, authorization boundaries, and security verification.
+See [docs/AFFILIATES.md](docs/AFFILIATES.md) for affiliate setup, attribution,
+commissions, withdrawals, permissions, refund behavior, and retention.
 See [docs/RELEASE.md](docs/RELEASE.md) for reproducible packaging and artifact
 acceptance.
 

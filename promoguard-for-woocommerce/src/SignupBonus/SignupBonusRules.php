@@ -46,7 +46,7 @@ final class SignupBonusRules {
 	}
 
 	/**
-	 * Build rules from one closed administrator-owned settings object.
+	 * Build rules from one closed capability-protected settings object.
 	 *
 	 * @param array<string,mixed> $settings Stored settings.
 	 * @throws InvalidArgumentException When a key, event, or amount is invalid.

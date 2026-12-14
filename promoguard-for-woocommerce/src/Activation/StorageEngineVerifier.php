@@ -10,7 +10,7 @@ namespace PromoGuard\Activation;
 use PromoGuard\Support\TableNames;
 
 /**
- * Verifies the two lock-sensitive tables in one bounded metadata query.
+ * Verifies plugin tables and every lock-sensitive storage engine in one query.
  */
 final class StorageEngineVerifier {
 	/**
@@ -35,7 +35,7 @@ final class StorageEngineVerifier {
 			$parameters
 		);
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Prepared installation-time metadata check, bounded to two tables.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Prepared installation-time metadata check, bounded to plugin-owned tables.
 		$rows = $wpdb->get_results( $query, ARRAY_A );
 
 		if ( count( $rows ) !== count( $required_tables ) ) {

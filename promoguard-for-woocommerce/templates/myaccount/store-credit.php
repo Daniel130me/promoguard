@@ -9,6 +9,7 @@
  * @var bool   $has_previous Whether an earlier page exists.
  * @var bool   $has_next Whether a later page exists.
  * @var string $endpoint_url Account endpoint URL.
+ * @var array{current:?array<string,mixed>,history:array<int,array<string,mixed>>} $spend_reward Spend-reward progress.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -16,6 +17,59 @@ defined( 'ABSPATH' ) || exit;
 <section class="promoguard-credit-account">
 	<h2><?php esc_html_e( 'Store credit', 'promoguard-for-woocommerce' ); ?></h2>
 	<p><?php esc_html_e( 'Store credit can be used on eligible purchases and cannot be exchanged for cash.', 'promoguard-for-woocommerce' ); ?></p>
+
+	<?php
+	if ( is_array( $spend_reward['current'] ?? null ) ) :
+		$progress = $spend_reward['current'];
+		?>
+		<section class="promoguard-spend-reward-progress">
+			<h3><?php esc_html_e( 'Spend reward progress', 'promoguard-for-woocommerce' ); ?></h3>
+			<?php if ( 'single_order' === $progress['mode'] ) : ?>
+				<p>
+				<?php
+				echo wp_kses_post(
+					sprintf(
+					/* translators: 1: each or one, 2: minimum order amount, 3: reward amount. */
+						__( 'Place %1$s qualifying order of at least %2$s to earn %3$s store credit.', 'promoguard-for-woocommerce' ),
+						'repeating' === $progress['cycle'] ? esc_html__( 'each', 'promoguard-for-woocommerce' ) : esc_html__( 'one', 'promoguard-for-woocommerce' ),
+						wc_price( (float) $progress['threshold_amount'], array( 'currency' => $progress['currency'] ) ),
+						wc_price( (float) $progress['reward_amount'], array( 'currency' => $progress['currency'] ) )
+					)
+				);
+				?>
+				</p>
+			<?php else : ?>
+				<p>
+				<?php
+				echo wp_kses_post(
+					sprintf(
+					/* translators: 1: qualifying spend, 2: remaining spend, 3: reward amount. */
+						__( 'You have %1$s in qualifying spend. %2$s remains before your next %3$s store-credit reward.', 'promoguard-for-woocommerce' ),
+						wc_price( (float) $progress['qualifying_spend'], array( 'currency' => $progress['currency'] ) ),
+						wc_price( (float) $progress['remaining_amount'], array( 'currency' => $progress['currency'] ) ),
+						wc_price( (float) $progress['reward_amount'], array( 'currency' => $progress['currency'] ) )
+					)
+				);
+				?>
+				</p>
+			<?php endif; ?>
+			<p>
+			<?php
+			echo esc_html(
+				sprintf(
+				/* translators: %d: number of spend rewards earned. */
+					__( 'Rewards earned: %d', 'promoguard-for-woocommerce' ),
+					(int) $progress['awarded_count']
+				)
+			);
+			?>
+			</p>
+			<?php
+			if ( (float) $progress['pending_recovery'] > 0 ) :
+				?>
+				<p class="woocommerce-info"><?php esc_html_e( 'A refunded reward has an outstanding recovery. New spend rewards are paused until an administrator recovers or waives it.', 'promoguard-for-woocommerce' ); ?></p><?php endif; ?>
+		</section>
+	<?php endif; ?>
 
 	<h3><?php esc_html_e( 'Balances', 'promoguard-for-woocommerce' ); ?></h3>
 	<?php if ( array() === $balances ) : ?>

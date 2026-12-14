@@ -6,18 +6,42 @@ claim that a campaign caused an order or its revenue.
 
 ## Access and filters
 
-Both endpoints require `view_promoguard_reports`, which is assigned to
+All endpoints require `view_promoguard_reports`, which is assigned to
 Administrators and Shop Managers:
 
 - `GET /wp-json/promoguard/v1/analytics/summary`
 - `GET /wp-json/promoguard/v1/analytics/campaigns`
+- `GET /wp-json/promoguard/v1/reports/summary`
+- `GET /wp-json/promoguard/v1/reports/customers`
+- `GET /wp-json/promoguard/v1/reports/activity`
+- `GET /wp-json/promoguard/v1/reports/data-health`
 
-Supported filters are `starts_at_gmt`, `ends_at_gmt`, and an optional positive
-`campaign_id`. Dates are ISO 8601 values, the default window is the latest 30
+The `reports/*` endpoints power version 0.3.0 business reporting. They add
+currency and optional customer filters to the shared bounded date and campaign
+filters. Report routes support `starts_at_gmt`, `ends_at_gmt`, `currency`,
+`campaign_id`, and `customer_id` where applicable. The activity endpoint uses
+an opaque cursor instead of an expensive
+exact-count query.
+
+Legacy analytics filters are `starts_at_gmt`, `ends_at_gmt`, and an optional
+positive `campaign_id`. Dates are ISO 8601 values, the default window is the latest 30
 days, and a request may cover at most 366 days. Campaign pages also accept
 `page` and `per_page`; the server caps `per_page` at 50.
 
 ## Metric semantics
+
+- **Credit issued** is positive signup and staff-grant ledger movement in the
+  selected period.
+- **Credit used** is store credit consumed on paid orders; **credit refunded**
+  is the amount restored on the refund date; **credit withdrawn** is removed by
+  staff.
+- **Outstanding credit** is the current company liability. **Reserved** is held
+  by pending orders and **available** is immediately spendable.
+- **Net promotion cost** is coupon discount plus store credit used, less coupon
+  and store-credit restorations.
+- **Assisted revenue** is current WooCommerce order total less recorded refunds
+  for distinct orders that used either promotion type. This is association, not
+  an attribution claim.
 
 - **Redemptions** count currently consumed usage rows.
 - **Unique customers** deduplicate customers across currencies.

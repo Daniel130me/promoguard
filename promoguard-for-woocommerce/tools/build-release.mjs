@@ -120,8 +120,14 @@ function verifyStagingTree() {
 		'assets/build/store-credit.js',
 		'assets/build/store-credit.css',
 		'assets/build/store-credit.asset.php',
+		'assets/build/affiliate-account.js',
+		'assets/build/affiliate-account.css',
+		'assets/build/affiliate-account.asset.php',
+		'assets/build/affiliate-admin.css',
 		'templates/myaccount/store-credit.php',
+		'templates/myaccount/affiliate-area.php',
 		'docs/STORE-CREDIT.md',
+		'docs/AFFILIATES.md',
 	];
 	const forbidden = [
 		'tests',

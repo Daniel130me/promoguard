@@ -54,6 +54,15 @@ final class AdministrationController {
 		);
 		register_rest_route(
 			self::REST_NAMESPACE,
+			'/administration/campaign-options',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'campaign_options' ),
+				'permission_callback' => array( $this, 'can_view_reports' ),
+			)
+		);
+		register_rest_route(
+			self::REST_NAMESPACE,
 			'/administration/usages',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
@@ -81,6 +90,7 @@ final class AdministrationController {
 
 	/** Return lightweight dashboard totals. */
 	public function overview(): WP_REST_Response|WP_Error {
+
 		return $this->respond(
 			fn (): WP_REST_Response => new WP_REST_Response(
 				$this->presenter->overview( $this->store->overview() )
@@ -88,6 +98,13 @@ final class AdministrationController {
 		);
 	}
 
+	/** Return named campaigns for report filters without exposing a raw-ID input. */
+	public function campaign_options(): WP_REST_Response|WP_Error {
+
+		return $this->respond(
+			fn (): WP_REST_Response => new WP_REST_Response( $this->store->campaign_options() )
+		);
+	}
 	/**
 	 * Return one bounded usage-history page.
 	 *

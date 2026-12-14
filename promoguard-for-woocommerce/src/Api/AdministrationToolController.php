@@ -45,7 +45,7 @@ final class AdministrationToolController {
 	 */
 	public static function from_wordpress( WooCommerceHistoricalIndexing $indexing ): self {
 		return new self(
-			new WordPressAdministrationSettingsStore(),
+			WordPressAdministrationSettingsStore::from_wordpress(),
 			$indexing,
 			new AdministrationToolPresenter()
 		);
@@ -104,7 +104,7 @@ final class AdministrationToolController {
 		}
 	}
 
-	/** Require the administrator-only settings capability. */
+	/** Require the explicit settings-management capability. */
 	public function can_manage_settings(): bool {
 		return current_user_can( Capabilities::MANAGE_SETTINGS );
 	}
@@ -133,10 +133,12 @@ final class AdministrationToolController {
 			function () use ( $request ): WP_REST_Response {
 				$signup_bonus = $request->get_param( 'signup_bonus' );
 				$store_credit = $request->get_param( 'store_credit' );
+				$spend_reward = $request->has_param( 'spend_reward' ) ? $request->get_param( 'spend_reward' ) : null;
 				$this->settings->save(
 					(bool) $request->get_param( 'delete_data_on_uninstall' ),
 					SignupBonusRules::from_array( is_array( $signup_bonus ) ? $signup_bonus : array() ),
-					StoreCreditSettings::from_array( is_array( $store_credit ) ? $store_credit : array() )
+					StoreCreditSettings::from_array( is_array( $store_credit ) ? $store_credit : array() ),
+					is_array( $spend_reward ) ? $spend_reward : null
 				);
 
 				return new WP_REST_Response(

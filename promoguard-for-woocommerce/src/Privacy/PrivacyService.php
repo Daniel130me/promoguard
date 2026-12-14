@@ -132,7 +132,15 @@ final class PrivacyService {
 		foreach ( $records['decisions'] as $row ) {
 			$data[] = $this->export_item( 'decision', $row, $this->decision_fields( $row ) );
 		}
-
+		foreach ( $records['actions'] as $row ) {
+			$data[] = $this->export_item( 'administration-action', $row, $this->action_fields( $row ) );
+		}
+		foreach ( $records['controls'] as $row ) {
+			$data[] = $this->export_item( 'customer-controls', $row, $this->control_fields( $row ) );
+		}
+		foreach ( $records['spend_rewards'] as $row ) {
+			$data[] = $this->export_item( 'spend-reward', $row, $this->spend_reward_fields( $row ) );
+		}
 		return array(
 			'data' => $data,
 			'done' => $records['done'],
@@ -193,7 +201,7 @@ final class PrivacyService {
 		}
 
 		$content = __(
-			'PromoGuard records promotion campaign activity needed to enforce usage rules and prevent repeated redemption. Records can include an internal customer reference, a non-reversible keyed hash of a user ID or billing email, campaign and coupon details, WooCommerce order references, discount amounts, currencies, eligibility decisions, and event times. PromoGuard does not send this information to an external service and does not collect telemetry. Administrators can export this activity through the WordPress personal-data tools. Erasure removes the WordPress user link and hashed identifiers. Anonymous promotion usage and aggregate records may be retained for accounting, fraud prevention, and lifetime-rule enforcement; eligibility decisions are retained for 365 days.',
+			'PromoGuard records promotion campaign and spend-reward activity needed to enforce usage rules, calculate store-credit rewards, reconcile refunds, and prevent repeated redemption. Records can include an internal customer reference, a non-reversible keyed hash of a user ID or billing email, campaign and coupon details, WooCommerce order references, qualifying spend, rewards earned or reversed, pending reward recovery, discount amounts, currencies, eligibility decisions, customer promotion controls, staff administration actions, and event times. PromoGuard does not send this information to an external service and does not collect telemetry. Administrators can export this activity through the WordPress personal-data tools. Erasure removes the WordPress user link and hashed identifiers, clears customer promotion controls, and anonymizes customer references and free-text reasons in staff action and recovery records. Anonymous promotion usage, spend-reward accounting, aggregate, and action records may be retained for accounting, fraud prevention, refund reconciliation, and lifetime-rule enforcement; eligibility decisions are retained for 365 days.',
 			'promoguard-for-woocommerce'
 		);
 
@@ -304,6 +312,7 @@ final class PrivacyService {
 	 * @return list<array{name:string,value:string}>
 	 */
 	private function decision_fields( array $row ): array {
+
 		return $this->fields(
 			$row,
 			array(
@@ -320,6 +329,71 @@ final class PrivacyService {
 		);
 	}
 
+	/**
+	 * Format customer promotion administration fields.
+	 *
+	 * @param array<string,int|string|null> $row Source row.
+	 * @return list<array{name:string,value:string}>
+	 */
+	private function action_fields( array $row ): array {
+
+		return $this->fields(
+			$row,
+			array(
+				'action'         => __( 'Staff action', 'promoguard-for-woocommerce' ),
+				'subject_type'   => __( 'Promotion type', 'promoguard-for-woocommerce' ),
+				'amount'         => __( 'Amount', 'promoguard-for-woocommerce' ),
+				'currency'       => __( 'Currency', 'promoguard-for-woocommerce' ),
+				'reason'         => __( 'Reason', 'promoguard-for-woocommerce' ),
+				'created_at_gmt' => __( 'Recorded at (GMT)', 'promoguard-for-woocommerce' ),
+			)
+		);
+	}
+
+	/**
+	 * Format current customer promotion controls.
+	 *
+	 * @param array<string,int|string|null> $row Source row.
+	 * @return list<array{name:string,value:string}>
+	 */
+	private function control_fields( array $row ): array {
+
+		return $this->fields(
+			$row,
+			array(
+				'store_credit_blocked' => __( 'Store credit suspended', 'promoguard-for-woocommerce' ),
+				'campaigns_blocked'    => __( 'Campaign coupons suspended', 'promoguard-for-woocommerce' ),
+				'reason'               => __( 'Control reason', 'promoguard-for-woocommerce' ),
+				'updated_at_gmt'       => __( 'Controls updated at (GMT)', 'promoguard-for-woocommerce' ),
+			)
+		);
+	}
+
+	/**
+	 * Format spend-reward progress for the WordPress privacy export.
+	 *
+	 * @param array<string,int|string|null> $row Stored progress row.
+	 * @return list<array{name:string,value:string}>
+	 */
+	private function spend_reward_fields( array $row ): array {
+		return $this->fields(
+			$row,
+			array(
+				'version'                => __( 'Rule version', 'promoguard-for-woocommerce' ),
+				'mode'                   => __( 'Qualification mode', 'promoguard-for-woocommerce' ),
+				'cycle'                  => __( 'Reward cycle', 'promoguard-for-woocommerce' ),
+				'threshold_amount'       => __( 'Spend threshold', 'promoguard-for-woocommerce' ),
+				'reward_amount'          => __( 'Reward amount', 'promoguard-for-woocommerce' ),
+				'currency'               => __( 'Currency', 'promoguard-for-woocommerce' ),
+				'qualifying_spend'       => __( 'Qualifying spend', 'promoguard-for-woocommerce' ),
+				'qualifying_order_count' => __( 'Qualifying orders', 'promoguard-for-woocommerce' ),
+				'awarded_count'          => __( 'Rewards earned', 'promoguard-for-woocommerce' ),
+				'reversed_count'         => __( 'Rewards reversed', 'promoguard-for-woocommerce' ),
+				'pending_recovery'       => __( 'Pending recovery', 'promoguard-for-woocommerce' ),
+				'updated_at_gmt'         => __( 'Updated at (GMT)', 'promoguard-for-woocommerce' ),
+			)
+		);
+	}
 	/**
 	 * Convert selected row values to WordPress export fields.
 	 *

@@ -14,7 +14,9 @@ use PromoGuard\Support\Options;
 final class OptionsTest extends TestCase {
 	/** All authoritative option names are unique and plugin-prefixed. */
 	public function test_option_names_are_bounded_and_prefixed(): void {
-		self::assertCount( 11, array_unique( Options::names() ) );
+		self::assertCount( 13, array_unique( Options::names() ) );
+		self::assertContains( Options::AFFILIATE_SETTINGS, Options::names() );
+		self::assertContains( Options::AFFILIATE_GENERATION, Options::names() );
 
 		foreach ( Options::names() as $option_name ) {
 			self::assertStringStartsWith( 'promoguard_', $option_name );
@@ -27,6 +29,7 @@ final class OptionsTest extends TestCase {
 			array(
 				'storage_engine_supported'      => null,
 				'storage_engine_checked_at_gmt' => null,
+				'storage_engine_schema_version' => null,
 			),
 			Options::default_settings()
 		);

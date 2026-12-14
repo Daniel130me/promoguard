@@ -86,6 +86,29 @@ final class InMemoryPrivacyStore implements PrivacyStore {
 					'reason'   => 'limit_reached',
 				),
 			),
+			'actions'   => array(
+				array(
+					'id'     => 4,
+					'action' => 'credit_grant',
+					'reason' => 'Support correction',
+				),
+			),
+			'controls'  => array(
+				array(
+					'id'                   => 7,
+					'store_credit_blocked' => 'No',
+					'campaigns_blocked'    => 'Yes',
+				),
+			),
+			'spend_rewards' => array(
+				array(
+					'id'               => 5,
+					'version'          => 1,
+					'qualifying_spend' => '25.00',
+					'awarded_count'    => 1,
+					'currency'         => 'USD',
+				),
+			),
 			'done'      => false,
 		);
 	}

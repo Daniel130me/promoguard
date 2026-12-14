@@ -21,6 +21,12 @@ interface AdministrationStore {
 	public function overview(): array;
 
 	/**
+	 * Return a lightweight, name-sorted campaign list for report filters.
+	 *
+	 * @return list<array{id:int,name:string,status:string}>
+	 */
+	public function campaign_options(): array;
+	/**
 	 * Return a bounded usage-history page.
 	 *
 	 * @param int         $page        One-based page number.

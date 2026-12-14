@@ -2,13 +2,27 @@
 
 ## Current phase
 
-Phase 12: release quality and final acceptance - implementation and local gates complete.
+Version 0.5.0: native affiliate attribution, commission accounting, and manual withdrawals.
 
 PromoGuard now includes the complete private-beta scope: campaign administration,
 identity and eligibility enforcement, checkout reservations and lifecycle,
 refund restoration and reconciliation, historical indexing, operational
 administration, currency-safe analytics, WordPress privacy tooling, bounded
 retention, adversarial security coverage, and reproducible release packaging.
+
+The 0.2.0 update adds additive customer-level promotion controls, an append-only
+staff audit log, named campaign report filters, and task-focused analytics
+subsections without rewriting existing campaign, usage, order, or credit rows.
+
+The 0.4.0 update adds immutable spend-reward rule versions, exact order
+contributions, cumulative or single-order qualification, one-time or repeating
+awards, refund-driven reversals, and audited pending-recovery resolution. Signup
+bonuses and existing campaign/store-credit behavior remain independent.
+
+The 0.5.0 update adds signed first-party affiliate attribution, immutable
+commission snapshots, refund-aware exact ledgers, an Affiliate Area, encrypted
+manual bank-transfer instructions, and atomic conversion to store credit. It
+does not connect to a payment gateway or import another plugin's private data.
 
 ## Completed
 
@@ -21,7 +35,7 @@ retention, adversarial security coverage, and reproducible release packaging.
 - [x] HPOS and Cart/Checkout Blocks compatibility declarations
 - [x] Isolated WordPress/WooCommerce environment configuration
 - [x] Initial CI workflow and unit-test foundation
-- [x] Seven plugin-owned database tables and indexed schema definitions
+- [x] Thirty plugin-owned database tables and indexed schema definitions
 - [x] Versioned activation and administrator-only migration runner
 - [x] InnoDB storage verification and fail-closed health metadata
 - [x] Stable installation UUID, HMAC key, and non-autoloaded plugin options
@@ -104,10 +118,14 @@ retention, adversarial security coverage, and reproducible release packaging.
 - [x] Versioned five-minute caches shared across summaries and campaign pages
 - [x] Mutation-driven invalidation for lifecycle, refunds, and historical imports
 - [x] Desktop and mobile analytics tables with live loading and result states
+- [x] Named campaign selectors in analytics, usage history, and decisions
+- [x] Summary, Campaign performance, and Denials analytics subsections
+- [x] Customer search, balances, coupon usage, ledger, and staff-action history
+- [x] Audited customer credit grants/withdrawals and redemption suspension
 
 ### Privacy, security, and hardening
 
-- [x] WordPress personal-data exporter with bounded campaign, usage, and decision pages
+- [x] WordPress personal-data exporter with bounded campaign, usage, decision, and staff-action pages
 - [x] Atomic identifier erasure and WordPress-user unlinking
 - [x] Anonymous usage and aggregate preservation for accounting and lifetime enforcement
 - [x] Suggested WordPress Privacy Policy Guide content
@@ -135,28 +153,40 @@ retention, adversarial security coverage, and reproducible release packaging.
 - [x] Closed administrator configuration for audience timing and amounts
 - [x] Separate signup campaign domain, option, API object, and settings fieldset
 - [x] Coupon campaign services, assignments, and checkout eligibility remain unchanged
+
+### Spend-to-earn store credit
+
+- [x] Immutable, reasoned rule versions in the WooCommerce store currency
+- [x] Cumulative and single-order qualification with one-time and repeating cycles
+- [x] Exact product-and-tax contribution accounting after coupons, refunds, and consumed PromoGuard credit
+- [x] Idempotent Action Scheduler evaluation and unique award/ledger references
+- [x] Newest-first reservation-safe reversal and product-specific pending recovery
+- [x] Audited administrator recovery and waiver controls with mandatory reasons
+- [x] Customer, report, audit-trail, privacy, and My Account progress views
+- [x] Additive schema migration, uninstall cleanup, documentation, and release packaging
 ## Verification
 
-- composer check: passed
+- Focused release checks: passed
   - PHP syntax: passed
-  - WordPress Coding Standards: passed
+  - WordPress Coding Standards for every changed PHP file: passed
   - PHPStan: passed
-  - PHPUnit: 182 tests, 500 assertions
+  - PHPUnit: 221 tests, 644 assertions
 - npm run check: passed
   - JavaScript syntax: passed
-  - Generated asset version: d8d957d228d2
+  - Generated administration asset version: 3aaf76c9d2dd
+  - Generated store-credit asset version: 06167ba8842e
 - npm run package: passed
   - Production dependencies only; Composer classmap authoritative
-  - Plugin Check: 0 errors; reviewed direct plugin-table query warnings
-  - Packaged artifact activated on a clean disposable database
-  - Runtime and lifecycle smoke suites passed against the artifact
+  - Required and forbidden archive paths validated; SHA-256 emitted
+  - The earlier packaged-release baseline passed Plugin Check and clean-database
+    artifact activation; the 0.2.0 changes were exercised from the source mount
   - Repository-root compatibility workflow covers PHP 8.1-8.4 and four
     HPOS/legacy runtime corners
   - Runtime jobs assert the active WordPress, WooCommerce, PHP, and storage targets
 - Docker daemon: available, server 29.6.1
 - Isolated WordPress/WooCommerce activation and REST smoke test: passed
-  - WordPress 7.0.2, WooCommerce 10.9.4, and PHP 8.3
-  - Seven PromoGuard tables present and using InnoDB
+  - WordPress 7.2, WooCommerce 10.9.4, and PHP 8.3
+  - Sixteen PromoGuard tables present and using InnoDB
   - Versioned migration confirmed idempotent
   - Capability recovery, anonymous denial, campaign/coupon creation, atomic
     assignment, legacy empty-settings reads, explicit reassignment, archive
@@ -167,6 +197,8 @@ retention, adversarial security coverage, and reproducible release packaging.
   - Personal-data export omitted hashes and keys; erasure unlinked identifiers while retaining usage accounting
   - The 365-day retention worker deleted only the expired diagnostic fixture and preserved current decisions
   - Settings read/write authorization, stored-markup sanitization, generic error redaction, and injection-style filters passed
+  - Customer-role administration denial, staff credit grants, idempotent
+    retries, customer suspension, and append-only action history passed
   - The existing XAMPP WordPress database was not used
 - Isolated Phase 7 lifecycle smoke scenario: passed
   - Covers admin/REST consumption and denial, idempotent reservations/status
@@ -174,6 +206,10 @@ retention, adversarial security coverage, and reproducible release packaging.
     consumption
   - Covers partial-to-cumulative-full refund restoration exactly once, aggregate
     repair from usage rows, and expiration/reconciliation scheduler registration
+  - No XAMPP database was used
+- Isolated store-credit smoke scenario: passed
+  - Exact grants and withdrawals, active-reservation protection, idempotent
+    retries, currency isolation, refunds, and customer suspend/resume passed
   - No XAMPP database was used
 - Isolated Phase 8 historical indexing smoke scenario: passed
   - Lifecycle start, pause, resume, retry, restart, and completed-job handling passed
@@ -183,7 +219,7 @@ retention, adversarial security coverage, and reproducible release packaging.
   - Superseded Action Scheduler callbacks safely exited without changing the
     current job
   - No XAMPP database was used
-- Isolated browser workflow: passed
+- Previous-release isolated browser workflow: passed
   - Campaign create/edit/schedule/pause/archive/delete flows verified through the
     live WordPress administration page
   - Lazy assignment listing, Enter-key coupon search, attach metadata, detach,
@@ -192,15 +228,19 @@ retention, adversarial security coverage, and reproducible release packaging.
   - Responsive campaign and assignment layouts verified at 375 x 812
   - Analytics revenue, averages, denial reasons, and 10 campaign rows rendered with zero console errors
   - Expanded analytics tables used labeled mobile rows with no horizontal overflow at 375 x 812
+- Fresh 0.2.0 visual capture was unavailable because the in-app browser bridge
+  rejected the local session. The rebuilt assets, REST workflows, permissions,
+  and responsive CSS received static and automated runtime verification.
 
 ## Maintainability and performance review
 
 - REST controllers contain transport concerns only. Campaign construction,
   persistence orchestration, response mapping, and route schemas are separate,
   focused dependencies.
-- Every administration endpoint requires manage_promoguard. Mutation schemas
-  accept only supported campaign configuration keys, sanitize administrator text,
-  and cap list requests at 100 records.
+- Read-only administration endpoints require the reporting capability. Customer
+  credit and access mutations require the dedicated customer-promotion capability;
+  customers and vendors do not receive it. Mutation schemas sanitize administrator
+  text and bounded list endpoints prevent unbounded administration queries.
 - Campaign creation returns the inserted representation without a read-after-write.
   Updates load the campaign once and pass that snapshot to the optimistic update.
 - Campaign and assignment reads select explicit columns and use primary, unique,
@@ -264,6 +304,12 @@ retention, adversarial security coverage, and reproducible release packaging.
 - Both report shapes are revalidated at the transient boundary and share mutation-version invalidation without tracking unbounded cache keys.
 - The analytics UI loads only when opened, builds rows in document fragments, inserts API values with textContent, and retains visible labels and live regions on mobile.
 - Privacy export resolves indexed user or hashed-email identities and issues three capped page queries rather than loading an unbounded customer history.
+- Customer list pages use one bounded WordPress user query plus grouped balance
+  and usage queries; customer details cap each history at 50 rows.
+- Administrative credit changes lock one currency account, honor active
+  reservations, use exact decimals, and append rather than rewrite ledger rows.
+- Staff-action retries rely on a unique reference and suppress only the expected
+  duplicate-key log before returning the committed audit row.
 - Erasure uses one short transaction to lock the canonical customer, delete indexed identifiers, and clear the WordPress user link while preserving anonymous ledger facts.
 - Retention selects at most 250 diagnostics through the created-time index and deletes only that primary-key set; it never scans or deletes usage accounting.
 - Public REST and WP-CLI failures use fixed messages. Runtime negative tests cover capability separation, key/hash redaction, stored markup, and injection-style filters.
@@ -276,8 +322,8 @@ retention, adversarial security coverage, and reproducible release packaging.
 
 | Component | Supported | CI/default target |
 |---|---:|---:|
-| WordPress | 6.9-7.0 | 7.0.2 |
-| WooCommerce | 10.8-10.9 | 10.9.4 |
+| WordPress | 6.9+ | 7.2 |
+| WooCommerce | 10.8+ | 10.9.4 |
 | PHP | 8.1-8.4 | 8.3 |
 
 The pinned default target is runtime verified. The remaining declared range stays
@@ -285,7 +331,7 @@ provisional until the repository-root remote matrix runs successfully.
 
 ## Completion
 
-No implementation phases remain in the private-beta scope. The broader declared
-compatibility range remains gated by the remote matrix, and promotion to production
-remains a release decision after that workflow passes. This checkout has no Git
-remote configured, so the workflow cannot be dispatched from here yet.
+The 0.4.0 spend-reward implementation and release package are complete. The
+pinned WordPress 7.2, WooCommerce 10.9.4, and PHP 8.3 target remains the
+compatibility baseline. Production promotion remains a release decision after a
+staging backup, installation, and site-specific checkout/refund test.

@@ -1,30 +1,94 @@
-.promoguard-analytics__breakdowns {
-	display: grid;
-	gap: 16px;
-	grid-template-columns: minmax(0, 1fr);
-	margin-top: 20px;
-}
-
-.promoguard-analytics__breakdowns > section {
+.promoguard-reports__filters {
+	background: #f6f7f7;
 	border: 1px solid var(--promoguard-border);
-	min-width: 0;
+	margin-top: 18px;
 	padding: 16px;
 }
 
-.promoguard-analytics__breakdowns h3 { margin-top: 0; }
-.promoguard-analytics__breakdowns .promoguard-admin__table-wrap { margin-bottom: 0; }
-
-@media (max-width: 960px) {
-	.promoguard-analytics__breakdowns { grid-template-columns: 1fr; }
+.promoguard-reports__presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 14px;
 }
 
-.promoguard-analytics__campaigns {
-	border-top: 1px solid var(--promoguard-border);
-	margin-top: 24px;
-	padding-top: 20px;
+.promoguard-reports__filter-grid {
+	align-items: end;
+	display: grid;
+	gap: 12px;
+	grid-template-columns: repeat(4, minmax(150px, 1fr)) auto;
 }
 
-.promoguard-analytics__campaigns h3 { margin-top: 0; }
-.promoguard-analytics__campaigns .promoguard-admin__table-wrap { margin-bottom: 0; }
-.promoguard-analytics__currency-list span { display: block; }
-.promoguard-analytics__currency-list span + span { margin-top: 4px; }
+.promoguard-reports__filter-grid .promoguard-admin__field { margin: 0; }
+.promoguard-reports__filter-grid input,
+.promoguard-reports__filter-grid select { width: 100%; }
+
+.promoguard-reports__error {
+	align-items: center;
+	display: flex;
+	gap: 12px;
+	justify-content: space-between;
+	margin: 16px 0 0;
+	padding: 8px 12px;
+}
+
+.promoguard-reports__error p { margin: 0; }
+
+.promoguard-analytics__tabs {
+	border-bottom: 1px solid var(--promoguard-border);
+	display: flex;
+	gap: 4px;
+	margin: 20px 0 0;
+	overflow-x: auto;
+}
+
+.promoguard-analytics__tab {
+	background: transparent;
+	border: 0;
+	border-bottom: 3px solid transparent;
+	cursor: pointer;
+	font-weight: 600;
+	min-height: 44px;
+	padding: 8px 14px;
+	white-space: nowrap;
+}
+
+.promoguard-analytics__tab:hover,
+.promoguard-analytics__tab:focus-visible { color: #135e96; }
+.promoguard-analytics__tab.is-active { border-bottom-color: #2271b1; color: #135e96; }
+.promoguard-analytics__section { margin-top: 24px; }
+
+.promoguard-reports__currency {
+	border-bottom: 1px solid var(--promoguard-border);
+	padding: 22px 0;
+}
+
+.promoguard-reports__currency h3 { margin: 0 0 14px; }
+.promoguard-reports__metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.promoguard-reports__metrics small { color: #646970; display: block; font-weight: 400; margin-top: 8px; }
+
+.promoguard-reports__empty {
+	background: #f6f7f7;
+	border: 1px dashed #a7aaad;
+	margin-top: 20px;
+	padding: 24px;
+	text-align: center;
+}
+
+.promoguard-reports__health { border-top: 1px solid var(--promoguard-border); margin-top: 24px; padding-top: 16px; }
+.promoguard-reports__health summary { cursor: pointer; font-weight: 600; }
+.promoguard-reports__health dl { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; }
+.promoguard-reports__health dt { font-weight: 600; }
+.promoguard-reports__health dd { margin: 0 0 10px; }
+
+@media (max-width: 1180px) {
+	.promoguard-reports__filter-grid { grid-template-columns: repeat(2, minmax(180px, 1fr)); }
+	.promoguard-reports__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 782px) {
+	.promoguard-reports__filter-grid,
+	.promoguard-reports__metrics { grid-template-columns: 1fr; }
+	.promoguard-reports__error { align-items: stretch; flex-direction: column; }
+	.promoguard-reports__health dl { grid-template-columns: 1fr; }
+}

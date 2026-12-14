@@ -32,8 +32,11 @@ final class PrivacyServiceTest extends TestCase {
 		);
 		self::assertSame( 20, $store->requested_limit );
 		self::assertFalse( $result['done'] );
-		self::assertCount( 3, $result['data'] );
+		self::assertCount( 6, $result['data'] );
 		self::assertSame( 'promoguard-state-1', $result['data'][0]['item_id'] );
+		self::assertSame( 'promoguard-administration-action-4', $result['data'][3]['item_id'] );
+		self::assertSame( 'promoguard-customer-controls-7', $result['data'][4]['item_id'] );
+		self::assertSame( 'promoguard-spend-reward-5', $result['data'][5]['item_id'] );
 		self::assertSame( 'Spring promotion', $result['data'][0]['data'][0]['value'] );
 		$exported_values = array();
 		foreach ( $result['data'] as $item ) {

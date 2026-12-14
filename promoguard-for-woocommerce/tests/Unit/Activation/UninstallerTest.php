@@ -18,7 +18,7 @@ final class UninstallerTest extends TestCase {
 		foreach ( ( new TableNames( 'wp_' ) )->all() as $table_name ) {
 			self::assertStringStartsWith( 'wp_promoguard_', $table_name );
 			self::assertStringNotContainsString( 'posts', $table_name );
-			self::assertStringNotContainsString( 'orders', $table_name );
+			self::assertNotSame( 'wp_wc_orders', $table_name );
 		}
 	}
 

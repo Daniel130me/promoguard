@@ -31,6 +31,8 @@ npm run package
 npm run env:start
 npx --yes @wordpress/env@10.30.0 run cli wp eval-file wp-content/plugins/promoguard-for-woocommerce/tests/Integration/runtime-smoke.php
 npx --yes @wordpress/env@10.30.0 run cli wp eval-file wp-content/plugins/promoguard-for-woocommerce/tests/Integration/lifecycle-smoke.php
+npx --yes @wordpress/env@10.30.0 run cli wp eval-file wp-content/plugins/promoguard-for-woocommerce/tests/Integration/credit-smoke.php
+npx --yes @wordpress/env@10.30.0 run cli wp eval-file wp-content/plugins/promoguard-for-woocommerce/tests/Integration/spend-reward-smoke.php
 npm run env:stop
 ```
 
@@ -39,8 +41,11 @@ On Windows PowerShell with script execution disabled, replace `npm` with
 
 ## Compatibility policy
 
-The initial verified target is WordPress 7.0.2, WooCommerce 10.9.4, and PHP 8.3.
-The declared range is WordPress 6.9-7.0, WooCommerce 10.8-10.9, and PHP 8.1-8.4.
+The current verified target is WordPress 7.2, WooCommerce 10.9.4, and PHP 8.3.
+The declared range is WordPress 6.9 or newer, WooCommerce 10.8 or newer, and PHP
+8.1-8.4. WordPress 7.2 and WooCommerce 10.9.4 are the pinned verified targets;
+later WordPress and WooCommerce versions do not deactivate the plugin solely
+because they are newer.
 The repository-root CI workflow runs PHP 8.1-8.4 static checks and four runtime
 corners: minimum and maximum WordPress/WooCommerce/PHP combinations with both
 HPOS and legacy order storage. No unsupported combination is inferred from a
@@ -48,9 +53,16 @@ passing lint-only job.
 
 ## Runtime verification
 
-`composer check` passes syntax validation, WordPress coding standards, PHPStan,
-and 182 unit tests with 500 assertions. `npm run check` passes JavaScript syntax
-and the deterministic asset build.
+PHP syntax validation, focused WordPress coding standards, PHPStan, and 229 unit
+tests with 723 assertions pass. `npm run check` passes JavaScript syntax and the
+deterministic asset build.
+
+Version 0.4.0 adds entitlement boundary tests for cumulative/single-order and
+one-time/repeating rules. Its isolated spend-reward smoke scenario verifies a
+real paid WooCommerce order, idempotent repeat evaluation, authoritative refund
+recalculation, pending recovery after spent credit, grant blocking, audited
+waiver, requalification, cancellation reversal, Action Scheduler dispatch, and
+append-only ledger reconciliation.
 
 Phase 8 unit and static coverage includes shared checkout/admin reservation,
 request-cache race bypass, lifecycle status routing, bounded expiration,
@@ -59,18 +71,31 @@ reconciliation. It also covers indexing job persistence and lifecycle controls,
 targeted and paginated order batches, safe identity outcomes, idempotent imports,
 and superseded Action Scheduler callbacks.
 
-The integration smoke test passes on WordPress 7.0.2, WooCommerce 10.9.4, and PHP
-8.3. It verifies activation metadata, seven InnoDB tables, migration idempotency,
+The integration smoke test passes on WordPress 7.2, WooCommerce 10.9.4, and PHP
+8.3. It verifies activation metadata, 31 plugin tables, migration idempotency,
 role capabilities, anonymous REST denial, campaign and coupon creation, atomic
 assignment and explicit reassignment, legacy empty-settings compatibility,
 assignment listing, archive immutability, safe Draft deletion, and preservation
 of the native WooCommerce coupon. Phase 9 coverage also verifies anonymous
-administration denial, Shop Manager report/tool access without settings access,
+administration denial and full Shop Manager workspace access,
 bounded history pagination, dashboard and storage-health responses, safe
 settings persistence, and indexing input limits. Phase 10 coverage adds real
 EUR/USD WooCommerce revenue and averages, distinct order/customer reconciliation,
 paginated campaign breakdowns, shared cache invalidation, and deleted-order
 tolerance. The existing XAMPP database is never used.
+
+Version 0.2.0 runtime coverage also verifies customer-role administration
+denial, authorized staff reads and writes, exact credit grants, idempotent
+references, customer promotion suspension, named campaign filter options, and
+append-only staff auditing. The credit smoke test separately verifies that an
+administrative withdrawal cannot consume an active order reservation.
+
+Version 0.3.0 runtime coverage verifies authorization and successful responses
+for every business-report route, currency-separated financial reconciliation,
+coupon spend and refund net-cost calculations, and distinct coupon-used,
+coupon-restored, and coupon-denied audit events. This ensures that a refund does
+not erase the original usage record and that reporting failures cannot be shown
+as an empty result.
 
 Phase 11 runtime coverage verifies WordPress personal-data export and atomic
 identifier unlinking, anonymous accounting retention, indexed 365-day decision
@@ -78,12 +103,11 @@ cleanup, privacy-setting authorization, HMAC-key and error redaction, stored
 markup sanitization, and exact prepared handling of injection-style filters.
 The existing XAMPP database is never used.
 
-Phase 12 acceptance extracts the production ZIP into a clean disposable
-installation and activates that artifact rather than the source mount. Official
-WordPress Plugin Check reports no errors; its remaining direct-database warnings
-are reviewed, intentional plugin-table operations with focused inline
-justifications. Both smoke suites pass against the packaged autoloader and fresh
-migrations.
+The previous packaged-release baseline was extracted into a clean disposable
+installation and passed official WordPress Plugin Check, activation, migrations,
+and both smoke suites. For 0.2.0, the source-mounted plugin passed the pinned
+runtime, lifecycle, and credit suites; the release builder validates the final
+archive tree and emits its SHA-256 checksum.
 
 The remote runtime jobs assert the active WordPress, WooCommerce, PHP, and
 order-storage targets before running either suite. All corners must pass before
@@ -100,7 +124,7 @@ idempotently, and a full-history run completed in three bounded batches with 25
 orders processed, 3 imported, 22 skipped, and 0 failed. Pause, resume, retry,
 restart, persisted status reporting, and stale scheduled callbacks are covered.
 
-The campaign administration browser workflow is also verified at desktop and a
+The previous campaign administration browser workflow was verified at desktop and a
 375 x 812 viewport. It covers lifecycle mutations, lazy assignment loading,
 keyboard coupon search, attach/detach metadata, archived read-only controls, and
 a clean console after reload.

@@ -22,6 +22,27 @@ final class RequirementsTest extends TestCase {
 		self::assertTrue( $requirements->is_satisfied() );
 	}
 
+	/** Newer WooCommerce versions remain active while the minimum version is satisfied. */
+	public function test_newer_woocommerce_versions_are_accepted(): void {
+		$requirements = Requirements::evaluate( '8.3.7', '7.0.2', '11.0.0' );
+
+		self::assertTrue( $requirements->is_satisfied() );
+	}
+
+	/** Newer WordPress versions remain active while the minimum version is satisfied. */
+	public function test_newer_wordpress_versions_are_accepted(): void {
+		$requirements = Requirements::evaluate( '8.3.7', '8.0.0', '10.9.4' );
+
+		self::assertTrue( $requirements->is_satisfied() );
+	}
+
+	/** Newer PHP releases remain active while the minimum version is satisfied. */
+	public function test_newer_php_versions_are_accepted(): void {
+		$requirements = Requirements::evaluate( '8.5.0', '7.0.2', '10.9.4' );
+
+		self::assertTrue( $requirements->is_satisfied() );
+	}
+
 	/** Missing WooCommerce returns a safe inactive result. */
 	public function test_missing_woocommerce_fails_safely(): void {
 		$requirements = Requirements::evaluate( '8.3.7', '7.0.2', null );
@@ -37,12 +58,9 @@ final class RequirementsTest extends TestCase {
 	 */
 	public static function unsupported_version_provider(): array {
 		return array(
-			'old PHP'            => array( '8.0.30', '7.0.2', '10.9.4', 'PHP 8.1 or newer' ),
-			'future PHP'         => array( '8.5.0', '7.0.2', '10.9.4', 'PHP versions later than 8.4' ),
-			'old WordPress'      => array( '8.3.7', '6.8.6', '10.9.4', 'WordPress 6.9 or newer' ),
-			'future WordPress'   => array( '8.3.7', '8.0.0', '10.9.4', 'WordPress versions later than 7.0' ),
-			'old WooCommerce'    => array( '8.3.7', '7.0.2', '10.7.0', 'WooCommerce 10.8 or newer' ),
-			'future WooCommerce' => array( '8.3.7', '7.0.2', '11.0.0', 'WooCommerce versions later than 10.9' ),
+			'old PHP'         => array( '8.0.30', '7.0.2', '10.9.4', 'PHP 8.1 or newer' ),
+			'old WordPress'   => array( '8.3.7', '6.8.6', '10.9.4', 'WordPress 6.9 or newer' ),
+			'old WooCommerce' => array( '8.3.7', '7.0.2', '10.7.0', 'WooCommerce 10.8 or newer' ),
 		);
 	}
 

@@ -9,6 +9,7 @@ namespace PromoGuard\Api;
 
 use PromoGuard\Indexing\IndexingJob;
 use PromoGuard\SignupBonus\SignupBonusRules;
+use PromoGuard\SpendReward\SpendRewardRule;
 
 /** Centralizes closed settings and bounded indexing-tool inputs. */
 final class AdministrationToolRouteSchema {
@@ -57,6 +58,27 @@ final class AdministrationToolRouteSchema {
 						'enum'     => array( SignupBonusRules::EVENT_REGISTRATION, SignupBonusRules::EVENT_APPROVAL, SignupBonusRules::EVENT_DISABLED ),
 					),
 					'vendor_amount'   => $amount,
+				),
+			),
+			'spend_reward'             => array(
+				'type'                 => 'object',
+				'required'             => false,
+				'additionalProperties' => false,
+				'properties'           => array(
+					'enabled'            => array( 'type' => 'boolean', 'required' => true ),
+					'minimum_spend'      => $amount,
+					'reward_amount'      => $amount,
+					'qualification_mode' => array(
+						'type' => 'string', 'required' => true,
+						'enum' => array( SpendRewardRule::MODE_CUMULATIVE, SpendRewardRule::MODE_SINGLE_ORDER ),
+					),
+					'reward_cycle'       => array(
+						'type' => 'string', 'required' => true,
+						'enum' => array( SpendRewardRule::CYCLE_ONE_TIME, SpendRewardRule::CYCLE_REPEATING ),
+					),
+					'change_reason'      => array(
+						'type' => 'string', 'required' => true, 'minLength' => 1, 'maxLength' => 255,
+					),
 				),
 			),
 		);

@@ -17,12 +17,16 @@
 	};
 	const viewCopy = {
 		analytics: {
-			description: __( 'Measure campaign activity with bounded, currency-safe reports and explicit filters.', 'promoguard-for-woocommerce' ),
-			title: __( 'Analytics', 'promoguard-for-woocommerce' ),
+			description: __( 'Understand promotion spending, outstanding credit, customer activity, and campaign results.', 'promoguard-for-woocommerce' ),
+			title: __( 'Reports', 'promoguard-for-woocommerce' ),
 		},
 		campaigns: {
 			description: __( 'Organize native WooCommerce coupons without changing coupon ownership or order history.', 'promoguard-for-woocommerce' ),
 			title: __( 'Campaigns', 'promoguard-for-woocommerce' ),
+		},
+		customers: {
+			description: __( 'Review and manage each customer\'s store credit, campaign coupons, usage, and access.', 'promoguard-for-woocommerce' ),
+			title: __( 'Customers', 'promoguard-for-woocommerce' ),
 		},
 		dashboard: {
 			description: __( 'Monitor campaign and usage lifecycle records without running expensive order scans.', 'promoguard-for-woocommerce' ),
@@ -53,6 +57,7 @@
 	const headerTitle = byId( 'promoguard-page-title' );
 	const headerDescription = byId( 'promoguard-page-description' );
 	const createCampaign = byId( 'promoguard-create-toggle' );
+	const legacyReportViews = new Set( [ 'dashboard', 'usages', 'decisions' ] );
 
 
 	function buildRequestUrl( path ) {
@@ -81,6 +86,7 @@
 	}
 
 	function setView( requestedView, updateHash = true ) {
+		requestedView = legacyReportViews.has( requestedView ) ? 'analytics' : requestedView;
 		const available = navigation.some( ( item ) => item.dataset.promoguardView === requestedView );
 		const view = available ? requestedView : 'campaigns';
 

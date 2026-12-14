@@ -21,7 +21,13 @@ final class TableNamesTest extends TestCase {
 		self::assertSame( 'tenant_7_promoguard_credit_accounts', $tables->credit_accounts() );
 		self::assertSame( 'tenant_7_promoguard_credit_transactions', $tables->credit_transactions() );
 		self::assertSame( 'tenant_7_promoguard_credit_reservations', $tables->credit_reservations() );
-		self::assertCount( 10, array_unique( $tables->all() ) );
+		self::assertSame( 'tenant_7_promoguard_administration_actions', $tables->administration_actions() );
+		self::assertSame( 'tenant_7_promoguard_spend_reward_rules', $tables->spend_reward_rules() );
+		self::assertSame( 'tenant_7_promoguard_spend_reward_orders', $tables->spend_reward_orders() );
+		self::assertSame( 'tenant_7_promoguard_affiliate_commissions', $tables->affiliate_commissions() );
+		self::assertSame( 'tenant_7_promoguard_affiliate_withdrawals', $tables->affiliate_withdrawals() );
+		self::assertSame( 'tenant_7_promoguard_affiliate_click_guards', $tables->affiliate_click_guards() );
+		self::assertCount( 31, array_unique( $tables->all() ) );
 	}
 
 	/** Credit accounts and their ledger join checkout state in transactional storage. */
@@ -35,6 +41,17 @@ final class TableNamesTest extends TestCase {
 				'wp_promoguard_credit_accounts',
 				'wp_promoguard_credit_transactions',
 				'wp_promoguard_credit_reservations',
+				'wp_promoguard_spend_reward_rules',
+				'wp_promoguard_spend_reward_orders',
+				'wp_promoguard_spend_reward_progress',
+				'wp_promoguard_spend_reward_awards',
+				'wp_promoguard_spend_reward_recoveries',
+				'wp_promoguard_affiliate_accounts',
+				'wp_promoguard_affiliate_ledger',
+				'wp_promoguard_affiliate_purchase_claims',
+				'wp_promoguard_affiliate_commissions',
+				'wp_promoguard_affiliate_commission_items',
+				'wp_promoguard_affiliate_withdrawals',
 			),
 			$tables->transactional()
 		);

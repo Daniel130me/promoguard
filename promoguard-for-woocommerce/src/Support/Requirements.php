@@ -12,11 +12,8 @@ namespace PromoGuard\Support;
  */
 final class Requirements {
 	public const MINIMUM_PHP_VERSION         = '8.1';
-	public const MAXIMUM_PHP_VERSION         = '8.4';
 	public const MINIMUM_WORDPRESS_VERSION   = '6.9';
-	public const MAXIMUM_WORDPRESS_VERSION   = '7.0';
 	public const MINIMUM_WOOCOMMERCE_VERSION = '10.8';
-	public const MAXIMUM_WOOCOMMERCE_VERSION = '10.9';
 
 	/**
 	 * Human-readable reasons the environment is unsupported.
@@ -67,15 +64,13 @@ final class Requirements {
 			$errors,
 			'PHP',
 			$php_version,
-			self::MINIMUM_PHP_VERSION,
-			self::MAXIMUM_PHP_VERSION
+			self::MINIMUM_PHP_VERSION
 		);
 		self::validate_version_range(
 			$errors,
 			'WordPress',
 			$wordpress_version,
-			self::MINIMUM_WORDPRESS_VERSION,
-			self::MAXIMUM_WORDPRESS_VERSION
+			self::MINIMUM_WORDPRESS_VERSION
 		);
 
 		if ( null === $woocommerce_version ) {
@@ -85,8 +80,7 @@ final class Requirements {
 				$errors,
 				'WooCommerce',
 				$woocommerce_version,
-				self::MINIMUM_WOOCOMMERCE_VERSION,
-				self::MAXIMUM_WOOCOMMERCE_VERSION
+				self::MINIMUM_WOOCOMMERCE_VERSION
 			);
 		}
 
@@ -114,21 +108,25 @@ final class Requirements {
 	/**
 	 * Add a range error when a version falls outside the tested baseline.
 	 *
-	 * @param string[] $errors          Accumulated validation errors.
-	 * @param string   $component       Component name.
-	 * @param string   $version         Active version.
-	 * @param string   $minimum_version Minimum supported major/minor version.
-	 * @param string   $maximum_version Maximum supported major/minor version.
+	 * @param string[]    $errors          Accumulated validation errors.
+	 * @param string      $component       Component name.
+	 * @param string      $version         Active version.
+	 * @param string      $minimum_version Minimum supported major/minor version.
+	 * @param string|null $maximum_version Maximum supported major/minor version, or null for no upper bound.
 	 */
 	private static function validate_version_range(
 		array &$errors,
 		string $component,
 		string $version,
 		string $minimum_version,
-		string $maximum_version
+		?string $maximum_version = null
 	): void {
 		if ( version_compare( $version, $minimum_version, '<' ) ) {
 			$errors[] = sprintf( '%1$s %2$s or newer is required.', $component, $minimum_version );
+			return;
+		}
+
+		if ( null === $maximum_version ) {
 			return;
 		}
 

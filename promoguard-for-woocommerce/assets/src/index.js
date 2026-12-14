@@ -363,6 +363,25 @@
 		elements.pageStatus.textContent = sprintf( __( 'Page %1$d of %2$d', 'promoguard-for-woocommerce' ), state.page, state.pages );
 	}
 
+	function populateReportCampaignFilters( campaigns ) {
+		[ 'promoguard-usage-campaign', 'promoguard-decision-campaign', 'promoguard-analytics-campaign' ].forEach( ( id ) => {
+			const select = document.getElementById( id );
+			if ( ! select ) return;
+			const selected = select.value;
+			select.replaceChildren( new Option( __( 'All campaigns', 'promoguard-for-woocommerce' ), '' ) );
+			campaigns.forEach( ( campaign ) => select.add( new Option( `${ campaign.name } (${ campaign.status })`, String( campaign.id ) ) ) );
+			select.value = selected;
+		} );
+	}
+
+	async function loadCampaignOptions() {
+		try {
+			populateReportCampaignFilters( await request( '/administration/campaign-options' ) );
+		} catch ( error ) {
+			// The reports remain usable without a campaign filter when this secondary request fails.
+		}
+	}
+
 	async function loadCampaigns() {
 		setLoading( true );
 		clearNotice();
@@ -595,6 +614,7 @@
 				} ),
 				method: 'POST',
 			} );
+			await loadCampaignOptions();
 			elements.form.reset();
 			state.slugDirty = false;
 			state.page = 1;
@@ -609,4 +629,5 @@
 	} );
 
 	loadCampaigns();
+	loadCampaignOptions();
 }() );

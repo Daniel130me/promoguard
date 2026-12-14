@@ -16,7 +16,16 @@ PromoGuard can store:
 - a WordPress user ID for an authenticated customer;
 - keyed HMAC-SHA256 hashes of normalized user IDs and billing email addresses;
 - campaign, coupon, WooCommerce order, discount, currency, and lifecycle facts;
-- bounded eligibility decision explanations and event times.
+- bounded eligibility decision explanations and event times;
+- customer promotion access flags; and
+- immutable spend-reward rule, order-contribution, progress, award, reversal,
+  recovery, and waiver facts; and
+- bounded staff-action facts including action, reason, amount, currency, and
+  event time;
+- short-lived HMAC-protected affiliate click-abuse guards that contain no raw
+  address or user-agent value; and
+- a purpose-specific, non-reversible purchase-eligibility token used to preserve
+  first-purchase-only commission rules after direct identifiers are erased.
 
 Raw email addresses are not stored in PromoGuard tables. The site-specific HMAC
 key is stored as a non-autoloaded WordPress option and is never returned by the
@@ -32,16 +41,19 @@ The exporter:
 
 - resolves the request by the authoritative WordPress user ID first, then by a
   keyed email hash;
-- returns campaign state, promotion usage, and eligibility decisions;
+- returns campaign state, promotion usage, eligibility decisions, and customer
+  promotion administration actions;
 - reads at most 20 rows from each category per callback page;
 - never exports identifier hashes, the HMAC key, reservation keys, raw metadata,
   or internal exception details.
 
 The eraser atomically deletes every PromoGuard identifier for the matched
-customer and clears the WordPress user link. It intentionally retains the
-now-unlinked customer row, campaign counters, usages, and decisions needed for
-promotion accounting, abuse prevention, and lifetime-rule enforcement. The
-WordPress erasure result reports that anonymous records were retained.
+customer, clears the WordPress user link, removes the access-control user meta,
+and anonymizes customer references and free-text reasons in staff-action rows.
+It intentionally retains the now-unlinked customer row, campaign counters,
+usages, decisions, and anonymous staff-action facts needed for promotion
+accounting, abuse prevention, and lifetime-rule enforcement. The WordPress
+erasure result reports that anonymous records were retained.
 
 PromoGuard also contributes suggested text to the WordPress Privacy Policy
 Guide on `admin_init`.
@@ -59,14 +71,18 @@ A daily Action Scheduler worker:
 - leaves campaign state, usage accounting, orders, and coupons unchanged.
 
 If more than 250 decisions are expired, later daily runs continue the cleanup.
-Usage and aggregate retention is not time-limited because those records enforce
-lifetime campaign rules and preserve promotion accounting.
+Expired affiliate click-abuse guards are removed in bounded daily batches.
+Usage, eligibility tokens, and aggregate retention is not time-limited because
+those records enforce lifetime rules, prevent repeat commissions, and preserve
+promotion accounting.
 
 ## Authorization and output safety
 
 - Administrators receive all PromoGuard capabilities.
-- Shop Managers can operate campaigns, view reports, and run safe indexing, but
-  cannot read or change privacy and uninstall settings.
+- Shop Managers can operate campaigns, view reports, run safe indexing, and
+  manage customer promotions, privacy, and uninstall settings.
+- Customer promotion writes require the separate
+  `manage_promoguard_customer_promotions` capability.
 - REST endpoints use explicit capability callbacks and WordPress REST nonces.
 - List inputs are schema-validated, sanitized, paginated, and capped.
 - Database inputs use prepared statements; bounded dynamic ID lists contain
@@ -87,14 +103,13 @@ formula control characters must be neutralized before export.
 The isolated runtime suite verifies:
 
 - anonymous REST denial;
-- Shop Manager access to reports and safe tools without settings access;
-- rejection of Shop Manager settings reads and writes;
+- Shop Manager access to reports, settings, and safe tools;
 - generic REST output for a synthetic SQL-style failure;
 - absence of the HMAC key and identifier hashes from public responses;
 - removal of executable markup during campaign mutation;
 - exact prepared filtering for an SQL-injection-style decision reason;
 - bounded decision retention without deleting current diagnostics or usages;
-- privacy export followed by atomic identifier unlinking while accounting rows
-  remain present.
+- privacy export followed by identifier unlinking, action anonymization, and
+  access-control cleanup while accounting rows remain present.
 
 Run the complete checks described in [TESTING.md](TESTING.md) before release.

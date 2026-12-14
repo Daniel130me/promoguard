@@ -98,6 +98,96 @@ final class TableNames {
 		return $this->prefix . 'credit_reservations';
 	}
 
+	/** Return the append-only customer promotion administration audit log. */
+	public function administration_actions(): string {
+		return $this->prefix . 'administration_actions';
+	}
+
+	/** Return the immutable spend-reward rule versions table. */
+	public function spend_reward_rules(): string {
+		return $this->prefix . 'spend_reward_rules';
+	}
+
+	/** Return authoritative per-order spend-reward contributions. */
+	public function spend_reward_orders(): string {
+		return $this->prefix . 'spend_reward_orders';
+	}
+
+	/** Return bounded per-customer progress for each rule version. */
+	public function spend_reward_progress(): string {
+		return $this->prefix . 'spend_reward_progress';
+	}
+
+	/** Return immutable spend-reward award sequences. */
+	public function spend_reward_awards(): string {
+		return $this->prefix . 'spend_reward_awards';
+	}
+
+	/** Return append-only spend-reward recovery and waiver events. */
+	public function spend_reward_recoveries(): string {
+		return $this->prefix . 'spend_reward_recoveries';
+	}
+
+	/** Return immutable affiliate terms versions. */
+	public function affiliate_terms(): string {
+		return $this->prefix . 'affiliate_terms'; }
+
+	/** Return affiliate profiles and application state. */
+	public function affiliates(): string {
+		return $this->prefix . 'affiliates'; }
+
+	/** Return currency-scoped affiliate balance projections. */
+	public function affiliate_accounts(): string {
+		return $this->prefix . 'affiliate_accounts'; }
+
+	/** Return the append-only affiliate financial ledger. */
+	public function affiliate_ledger(): string {
+		return $this->prefix . 'affiliate_ledger'; }
+
+	/** Return canonical referral destinations. */
+	public function affiliate_links(): string {
+		return $this->prefix . 'affiliate_links'; }
+
+	/** Return daily affiliate/link click aggregates. */
+	public function affiliate_link_daily(): string {
+		return $this->prefix . 'affiliate_link_daily'; }
+
+	/** Return lifetime affiliate/link click aggregates. */
+	public function affiliate_link_totals(): string {
+		return $this->prefix . 'affiliate_link_totals'; }
+
+	/** Return bounded server-side affiliate click abuse guards. */
+	public function affiliate_click_guards(): string {
+		return $this->prefix . 'affiliate_click_guards'; }
+
+	/** Return registered-customer referral attribution. */
+	public function affiliate_customers(): string {
+		return $this->prefix . 'affiliate_customers'; }
+
+	/** Return once-only purchase claims. */
+	public function affiliate_purchase_claims(): string {
+		return $this->prefix . 'affiliate_purchase_claims'; }
+
+	/** Return authoritative order commission records. */
+	public function affiliate_commissions(): string {
+		return $this->prefix . 'affiliate_commissions'; }
+
+	/** Return immutable commission item snapshots. */
+	public function affiliate_commission_items(): string {
+		return $this->prefix . 'affiliate_commission_items'; }
+
+	/** Return encrypted current affiliate bank profiles. */
+	public function affiliate_bank_accounts(): string {
+		return $this->prefix . 'affiliate_bank_accounts'; }
+
+	/** Return bank and store-credit withdrawal requests. */
+	public function affiliate_withdrawals(): string {
+		return $this->prefix . 'affiliate_withdrawals'; }
+
+	/** Return non-financial affiliate audit events. */
+	public function affiliate_events(): string {
+		return $this->prefix . 'affiliate_events'; }
+
 	/**
 	 * Return every table owned by PromoGuard.
 	 *
@@ -115,6 +205,27 @@ final class TableNames {
 			$this->credit_accounts(),
 			$this->credit_transactions(),
 			$this->credit_reservations(),
+			$this->administration_actions(),
+			$this->spend_reward_rules(),
+			$this->spend_reward_orders(),
+			$this->spend_reward_progress(),
+			$this->spend_reward_awards(),
+			$this->spend_reward_recoveries(),
+			$this->affiliate_terms(),
+			$this->affiliates(),
+			$this->affiliate_accounts(),
+			$this->affiliate_ledger(),
+			$this->affiliate_links(),
+			$this->affiliate_link_daily(),
+			$this->affiliate_link_totals(),
+			$this->affiliate_click_guards(),
+			$this->affiliate_customers(),
+			$this->affiliate_purchase_claims(),
+			$this->affiliate_commissions(),
+			$this->affiliate_commission_items(),
+			$this->affiliate_bank_accounts(),
+			$this->affiliate_withdrawals(),
+			$this->affiliate_events(),
 		);
 	}
 
@@ -130,6 +241,17 @@ final class TableNames {
 			$this->credit_accounts(),
 			$this->credit_transactions(),
 			$this->credit_reservations(),
+			$this->spend_reward_rules(),
+			$this->spend_reward_orders(),
+			$this->spend_reward_progress(),
+			$this->spend_reward_awards(),
+			$this->spend_reward_recoveries(),
+			$this->affiliate_accounts(),
+			$this->affiliate_ledger(),
+			$this->affiliate_purchase_claims(),
+			$this->affiliate_commissions(),
+			$this->affiliate_commission_items(),
+			$this->affiliate_withdrawals(),
 		);
 	}
 }

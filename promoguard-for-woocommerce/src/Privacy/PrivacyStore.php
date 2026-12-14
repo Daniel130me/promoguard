@@ -27,6 +27,9 @@ interface PrivacyStore {
 	 *   states:list<array<string,int|string|null>>,
 	 *   usages:list<array<string,int|string|null>>,
 	 *   decisions:list<array<string,int|string|null>>,
+	 *   actions:list<array<string,int|string|null>>,
+	 *   controls:list<array<string,int|string|null>>,
+	 *   spend_rewards:list<array<string,int|string|null>>,
 	 *   done:bool
 	 * }
 	 */

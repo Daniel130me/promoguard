@@ -7,6 +7,8 @@
 
 namespace PromoGuard\Credit;
 
+use PromoGuard\SpendReward\SpendRewardReadRepository;
+
 /** Registers and renders the customer-owned balance and ledger endpoint. */
 final class StoreCreditAccount {
 	// Typed arguments and focused summaries document this WooCommerce adapter.
@@ -15,11 +17,15 @@ final class StoreCreditAccount {
 	public const ENDPOINT = 'store-credit';
 
 	/** Configure the account read model. */
-	public function __construct( private readonly CreditAccountViewRepository $accounts ) {}
+	private readonly SpendRewardReadRepository $spend_rewards;
+
+	public function __construct( private readonly CreditAccountViewRepository $accounts, ?SpendRewardReadRepository $spend_rewards = null ) {
+		$this->spend_rewards = $spend_rewards ?? SpendRewardReadRepository::from_wordpress();
+	}
 
 	/** Build the production WooCommerce adapter. */
 	public static function from_wordpress(): self {
-		return new self( CreditAccountViewRepository::from_wordpress() );
+		return new self( CreditAccountViewRepository::from_wordpress(), SpendRewardReadRepository::from_wordpress() );
 	}
 
 	/** Register rewrite, navigation, and endpoint rendering hooks. */
@@ -71,6 +77,7 @@ final class StoreCreditAccount {
 				'has_previous' => $ledger['has_previous'],
 				'has_next'     => $ledger['has_next'],
 				'endpoint_url' => wc_get_account_endpoint_url( self::ENDPOINT ),
+				'spend_reward' => $this->spend_rewards->customer( $user_id ),
 			),
 			'',
 			plugin_dir_path( PROMOGUARD_PLUGIN_FILE ) . 'templates/'

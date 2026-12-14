@@ -17,7 +17,7 @@ final class AdministrationToolRouteSchemaTest extends TestCase {
 	public function test_settings_require_explicit_cleanup_consent(): void {
 		$schema = AdministrationToolRouteSchema::settings();
 
-		self::assertSame( array( 'delete_data_on_uninstall', 'store_credit', 'signup_bonus' ), array_keys( $schema ) );
+		self::assertSame( array( 'delete_data_on_uninstall', 'store_credit', 'signup_bonus', 'spend_reward' ), array_keys( $schema ) );
 		self::assertTrue( $schema['delete_data_on_uninstall']['required'] );
 		self::assertSame( 'boolean', $schema['delete_data_on_uninstall']['type'] );
 		self::assertFalse( $schema['store_credit']['additionalProperties'] );
@@ -25,6 +25,9 @@ final class AdministrationToolRouteSchemaTest extends TestCase {
 		self::assertFalse( $schema['signup_bonus']['additionalProperties'] );
 		self::assertSame( array( 'registration', 'disabled' ), $schema['signup_bonus']['properties']['customer_event']['enum'] );
 		self::assertSame( array( 'registration', 'approval', 'disabled' ), $schema['signup_bonus']['properties']['vendor_event']['enum'] );
+		self::assertFalse( $schema['spend_reward']['required'] );
+		self::assertFalse( $schema['spend_reward']['additionalProperties'] );
+		self::assertTrue( $schema['spend_reward']['properties']['change_reason']['required'] );
 	}
 
 	/** Indexing inputs share domain caps and positive identifier constraints. */

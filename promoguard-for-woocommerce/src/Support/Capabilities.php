@@ -11,10 +11,16 @@ namespace PromoGuard\Support;
  * Installs and removes the plugin's explicit capability set.
  */
 final class Capabilities {
-	public const MANAGE_CAMPAIGNS = 'manage_promoguard';
-	public const VIEW_REPORTS     = 'view_promoguard_reports';
-	public const MANAGE_SETTINGS  = 'manage_promoguard_settings';
-	public const RUN_TOOLS        = 'run_promoguard_tools';
+	public const MANAGE_CAMPAIGNS           = 'manage_promoguard';
+	public const VIEW_REPORTS               = 'view_promoguard_reports';
+	public const MANAGE_SETTINGS            = 'manage_promoguard_settings';
+	public const RUN_TOOLS                  = 'run_promoguard_tools';
+	public const MANAGE_CUSTOMER_PROMOTIONS = 'manage_promoguard_customer_promotions';
+	public const MANAGE_AFFILIATES           = 'manage_promoguard_affiliates';
+	public const REVIEW_COMMISSIONS          = 'review_promoguard_affiliate_commissions';
+	public const MANAGE_WITHDRAWALS          = 'manage_promoguard_affiliate_withdrawals';
+	public const VIEW_BANK_DETAILS           = 'view_promoguard_affiliate_bank_details';
+	public const SETTLE_BANK_WITHDRAWALS     = 'settle_promoguard_affiliate_bank_withdrawals';
 
 	/**
 	 * Capabilities granted to administrators.
@@ -27,11 +33,17 @@ final class Capabilities {
 			self::VIEW_REPORTS,
 			self::MANAGE_SETTINGS,
 			self::RUN_TOOLS,
+			self::MANAGE_CUSTOMER_PROMOTIONS,
+			self::MANAGE_AFFILIATES,
+			self::REVIEW_COMMISSIONS,
+			self::MANAGE_WITHDRAWALS,
+			self::VIEW_BANK_DETAILS,
+			self::SETTLE_BANK_WITHDRAWALS,
 		);
 	}
 
 	/**
-	 * Shop Managers may operate campaigns but not privacy/debug settings.
+	 * Shop Managers receive full PromoGuard workspace control.
 	 *
 	 * @return string[]
 	 */
@@ -39,7 +51,12 @@ final class Capabilities {
 		return array(
 			self::MANAGE_CAMPAIGNS,
 			self::VIEW_REPORTS,
+			self::MANAGE_SETTINGS,
 			self::RUN_TOOLS,
+			self::MANAGE_CUSTOMER_PROMOTIONS,
+			self::MANAGE_AFFILIATES,
+			self::REVIEW_COMMISSIONS,
+			self::MANAGE_WITHDRAWALS,
 		);
 	}
 

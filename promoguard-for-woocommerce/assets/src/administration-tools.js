@@ -37,7 +37,15 @@
 		}
 
 		const response = await window.fetch( buildRequestUrl( path ), options );
-		const data = await response.json();
+		const responseBody = await response.text();
+		let data = null;
+		if ( responseBody.trim() ) {
+			try {
+				data = JSON.parse( responseBody );
+			} catch ( error ) {
+				throw new Error( __( 'PromoGuard received an invalid response from WordPress. Check the PHP error log and try again.', 'promoguard-for-woocommerce' ) );
+			}
+		}
 		if ( ! response.ok ) {
 			throw new Error( data?.message || __( 'PromoGuard could not complete the request.', 'promoguard-for-woocommerce' ) );
 		}
@@ -82,6 +90,22 @@
 		byId( 'promoguard-customer-bonus-amount' ).value = settings.signup_bonus.customer_amount;
 		byId( 'promoguard-vendor-bonus-event' ).value = settings.signup_bonus.vendor_event;
 		byId( 'promoguard-vendor-bonus-amount' ).value = settings.signup_bonus.vendor_amount;
+		byId( 'promoguard-spend-reward-enabled' ).checked = settings.spend_reward.enabled;
+		byId( 'promoguard-spend-minimum' ).value = settings.spend_reward.minimum_spend;
+		byId( 'promoguard-spend-reward-amount' ).value = settings.spend_reward.reward_amount;
+		byId( 'promoguard-spend-mode' ).value = settings.spend_reward.qualification_mode;
+		byId( 'promoguard-spend-cycle' ).value = settings.spend_reward.reward_cycle;
+		byId( 'promoguard-spend-change-reason' ).value = '';
+		byId( 'promoguard-spend-reward-version' ).textContent = settings.spend_reward.version
+			? sprintf( __( 'Current rule: version %1$d · %2$s', 'promoguard-for-woocommerce' ), settings.spend_reward.version, settings.spend_reward.currency )
+			: sprintf( __( 'No rule has been created · %s', 'promoguard-for-woocommerce' ), settings.spend_reward.currency );
+		settingsForm.dataset.spendReward = JSON.stringify( {
+			enabled: settings.spend_reward.enabled,
+			minimum_spend: settings.spend_reward.minimum_spend,
+			reward_amount: settings.spend_reward.reward_amount,
+			qualification_mode: settings.spend_reward.qualification_mode,
+			reward_cycle: settings.spend_reward.reward_cycle,
+		} );
 		const storageStatus = byId( 'promoguard-storage-status' );
 		storageStatus.className = 'promoguard-status';
 		if ( true === settings.storage_engine_supported ) {
@@ -247,7 +271,19 @@
 		save.disabled = true;
 		status.textContent = __( 'Saving settings…', 'promoguard-for-woocommerce' );
 		try {
-			const settings = await request( '/administration/settings', 'PATCH', {
+			const spendReward = {
+				enabled: byId( 'promoguard-spend-reward-enabled' ).checked,
+				minimum_spend: byId( 'promoguard-spend-minimum' ).value,
+				reward_amount: byId( 'promoguard-spend-reward-amount' ).value,
+				qualification_mode: byId( 'promoguard-spend-mode' ).value,
+				reward_cycle: byId( 'promoguard-spend-cycle' ).value,
+			};
+			const spendChanged = settingsForm.dataset.spendReward !== JSON.stringify( spendReward );
+			const changeReason = byId( 'promoguard-spend-change-reason' ).value.trim();
+			if ( spendChanged && ! changeReason ) {
+				throw new Error( __( 'Enter a reason for the spend-reward rule change.', 'promoguard-for-woocommerce' ) );
+			}
+			const payload = {
 				delete_data_on_uninstall: byId( 'promoguard-delete-data' ).checked,
 				store_credit: {
 					redemption_enabled: byId( 'promoguard-credit-redemption-enabled' ).checked,
@@ -258,7 +294,11 @@
 					vendor_event: byId( 'promoguard-vendor-bonus-event' ).value,
 					vendor_amount: byId( 'promoguard-vendor-bonus-amount' ).value,
 				},
-			} );
+			};
+			if ( spendChanged ) {
+				payload.spend_reward = { ...spendReward, change_reason: changeReason };
+			}
+			const settings = await request( '/administration/settings', 'PATCH', payload );
 			renderSettings( settings );
 			status.textContent = __( 'Settings saved.', 'promoguard-for-woocommerce' );
 		} catch ( error ) {
