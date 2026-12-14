@@ -30,7 +30,7 @@ Validate the archive itself rather than only the source checkout:
 
 1. Extract it into a clean, disposable WordPress installation.
 2. Activate WooCommerce and then the extracted PromoGuard build.
-3. Confirm activation creates seven InnoDB tables and reports no fatal errors.
+3. Confirm activation creates every table returned by `TableNames::all()` (31 in schema 2.1.0), with every lock-sensitive table using InnoDB, and reports no fatal errors.
 4. Run the WordPress Plugin Check plugin against the installed artifact.
 5. Run the runtime and lifecycle smoke tests documented in
    [TESTING.md](TESTING.md).
@@ -52,7 +52,11 @@ unannotated finding as a release blocker.
 - The generated ZIP contains no tests, development tools, caches, or
   `node_modules`.
 - The final SHA-256 checksum is recorded with the release artifact.
-- The remote compatibility workflow passes before the private beta is promoted.
+- The remote compatibility workflow passes before publication.
+
+For WordPress multisite, verify per-site activation. Network-wide activation is
+intentionally rejected because PromoGuard's tables, options, and financial
+records use each site's own prefix and lifecycle.
 
 Never run the acceptance smoke suites against an existing store database. They
 create and mutate campaigns, coupons, orders, refunds, users, and plugin-owned

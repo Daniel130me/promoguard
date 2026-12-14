@@ -7,8 +7,10 @@
 
 namespace PromoGuard\Privacy;
 
+use PromoGuard\Customer\CustomerPromotionPolicy;
 use PromoGuard\Support\TableNames;
 use RuntimeException;
+
 use Throwable;
 
 /** Reads and anonymizes personal data through bounded, indexed queries. */
@@ -78,23 +80,30 @@ final class PrivacyRepository implements PrivacyStore {
 	 *   states:list<array<string,int|string|null>>,
 	 *   usages:list<array<string,int|string|null>>,
 	 *   decisions:list<array<string,int|string|null>>,
+	 *   actions:list<array<string,int|string|null>>,
+	 *   controls:list<array<string,int|string|null>>,
+	 *   spend_rewards:list<array<string,int|string|null>>,
 	 *   done:bool
 	 * }
 	 */
 	public function export_page( int $customer_id, int $page, int $limit ): array {
-		$offset    = ( max( 1, $page ) - 1 ) * $limit;
-		$states    = $this->state_page( $customer_id, $limit, $offset );
-		$usages    = $this->usage_page( $customer_id, $limit, $offset );
-		$decisions = $this->decision_page( $customer_id, $limit, $offset );
-
+		$offset        = ( max( 1, $page ) - 1 ) * $limit;
+		$states        = $this->state_page( $customer_id, $limit, $offset );
+		$usages        = $this->usage_page( $customer_id, $limit, $offset );
+		$decisions     = $this->decision_page( $customer_id, $limit, $offset );
+		$actions       = $this->action_page( $customer_id, $limit, $offset );
+		$controls      = $this->control_page( $customer_id, $page );
+		$spend_rewards = $this->spend_reward_page( $customer_id, $limit, $offset );
 		return array(
-			'states'    => $states,
-			'usages'    => $usages,
-			'decisions' => $decisions,
-			'done'      => count( $states ) < $limit && count( $usages ) < $limit && count( $decisions ) < $limit,
+			'states'        => $states,
+			'usages'        => $usages,
+			'decisions'     => $decisions,
+			'actions'       => $actions,
+			'controls'      => $controls,
+			'spend_rewards' => $spend_rewards,
+			'done'          => count( $states ) < $limit && count( $usages ) < $limit && count( $decisions ) < $limit && count( $actions ) < $limit && count( $spend_rewards ) < $limit,
 		);
 	}
-
 	/**
 	 * Remove direct identifiers while retaining anonymous accounting records.
 	 *
@@ -110,13 +119,13 @@ final class PrivacyRepository implements PrivacyStore {
 			$customers = $this->tables->customers();
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Plugin-owned table; customer ID is prepared.
 			$lock_sql = $wpdb->prepare(
-				"SELECT id FROM {$customers} WHERE id = %d AND merged_into_customer_id IS NULL LIMIT 1 FOR UPDATE",
+				"SELECT id, wp_user_id FROM {$customers} WHERE id = %d AND merged_into_customer_id IS NULL LIMIT 1 FOR UPDATE",
 				$customer_id
 			);
 			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Primary-key lock inside the short anonymization transaction.
-			$existing_id = $wpdb->get_var( $lock_sql );
-			if ( null === $existing_id ) {
+			$customer = $wpdb->get_row( $lock_sql, ARRAY_A );
+			if ( ! is_array( $customer ) ) {
 				$this->require_query( 'COMMIT', 'Privacy transaction could not be completed.' );
 				return false;
 			}
@@ -132,6 +141,35 @@ final class PrivacyRepository implements PrivacyStore {
 			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 
 			$this->require_query( $delete_sql, 'Customer identifiers could not be removed.' );
+			$wp_user_id = isset( $customer['wp_user_id'] ) ? (int) $customer['wp_user_id'] : 0;
+			if ( $wp_user_id > 0 ) {
+				$actions = $this->tables->administration_actions();
+				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Plugin-owned table; user ID and replacement values are prepared.
+				$action_sql = $wpdb->prepare(
+					"UPDATE {$actions}
+					SET customer_user_id = 0, reason = %s, metadata = %s
+					WHERE customer_user_id = %d",
+					'Anonymized customer promotion action',
+					'{}',
+					$wp_user_id
+				);
+				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+				$this->require_query( $action_sql, 'Customer administration actions could not be anonymized.' );
+				foreach ( array( $this->tables->spend_reward_orders(), $this->tables->spend_reward_progress(), $this->tables->spend_reward_awards() ) as $spend_table ) {
+					// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin-owned table and prepared customer values.
+					$spend_sql = $wpdb->prepare( "UPDATE {$spend_table} SET wp_user_id=0 WHERE customer_id=%d AND wp_user_id=%d", $customer_id, $wp_user_id );
+					// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					$this->require_query( $spend_sql, 'Spend-reward customer references could not be anonymized.' );
+				}
+				$recoveries = $this->tables->spend_reward_recoveries();
+				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin-owned table and prepared anonymized values.
+				$recovery_sql = $wpdb->prepare( "UPDATE {$recoveries} SET wp_user_id=0,actor_user_id=NULL,reason=%s WHERE customer_id=%d AND wp_user_id=%d", 'Anonymized spend-reward recovery', $customer_id, $wp_user_id );
+				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$this->require_query( $recovery_sql, 'Spend-reward recovery records could not be anonymized.' );
+				foreach ( array( CustomerPromotionPolicy::META_STORE_CREDIT_BLOCKED, CustomerPromotionPolicy::META_CAMPAIGNS_BLOCKED, CustomerPromotionPolicy::META_BLOCK_REASON, CustomerPromotionPolicy::META_UPDATED_BY, CustomerPromotionPolicy::META_UPDATED_AT_GMT ) as $meta_key ) {
+					delete_user_meta( $wp_user_id, $meta_key );
+				}
+			}
 			$this->require_query( $update_sql, 'Customer identity could not be anonymized.' );
 			$this->require_query( 'COMMIT', 'Privacy transaction could not be completed.' );
 
@@ -219,6 +257,7 @@ final class PrivacyRepository implements PrivacyStore {
 	 * @return list<array<string,int|string|null>>
 	 */
 	private function decision_page( int $customer_id, int $limit, int $offset ): array {
+
 		global $wpdb;
 
 		$decisions = $this->tables->decisions();
@@ -241,6 +280,99 @@ final class PrivacyRepository implements PrivacyStore {
 		);
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 
+		return $this->rows( $sql );
+	}
+
+	/**
+	 * Read customer-level staff actions in primary-key order.
+	 *
+	 * @param int $customer_id Internal customer ID.
+	 * @param int $limit       Maximum rows.
+	 * @param int $offset      Row offset.
+	 * @return list<array<string,int|string|null>>
+	 */
+	private function action_page( int $customer_id, int $limit, int $offset ): array {
+
+		global $wpdb;
+
+		$actions   = $this->tables->administration_actions();
+		$customers = $this->tables->customers();
+       // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Plugin-owned tables; paging values are prepared.
+		$sql = $wpdb->prepare(
+			"SELECT action_record.id, action_record.action, action_record.subject_type,
+				action_record.amount, action_record.currency, action_record.reason,
+				action_record.created_at_gmt
+			FROM {$customers} customer
+			INNER JOIN {$actions} action_record ON action_record.customer_user_id = customer.wp_user_id
+			WHERE customer.id = %d
+			ORDER BY action_record.id ASC
+			LIMIT %d OFFSET %d",
+			$customer_id,
+			$limit,
+			$offset
+		);
+     // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+
+		return $this->rows( $sql );
+	}
+
+	/**
+	 * Export the current customer promotion controls once on the first page.
+	 *
+	 * @param int $customer_id Internal customer ID.
+	 * @param int $page        One-based export page.
+	 * @return list<array<string,int|string|null>>
+	 */
+	private function control_page( int $customer_id, int $page ): array {
+
+		if ( 1 !== $page ) {
+			return array();
+		}
+
+		global $wpdb;
+		$customers = $this->tables->customers();
+       // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Plugin-owned table; customer ID is prepared.
+		$sql = $wpdb->prepare( "SELECT wp_user_id FROM {$customers} WHERE id = %d LIMIT 1", $customer_id );
+        // phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Primary-key lookup for the privacy export.
+		$wp_user_id = $wpdb->get_var( $sql );
+		if ( ! is_numeric( $wp_user_id ) || (int) $wp_user_id < 1 ) {
+			return array();
+		}
+
+		$policy = ( new CustomerPromotionPolicy() )->snapshot( (int) $wp_user_id );
+		return array(
+			array(
+				'id'                   => $customer_id,
+				'store_credit_blocked' => $policy['store_credit_blocked'] ? 'Yes' : 'No',
+				'campaigns_blocked'    => $policy['campaigns_blocked'] ? 'Yes' : 'No',
+				'reason'               => $policy['reason'],
+				'updated_at_gmt'       => $policy['updated_at_gmt'],
+			),
+		);
+	}
+
+	/**
+	 * Read bounded spend-reward progress and immutable rule facts.
+	 *
+	 * @param int $customer_id Internal customer ID.
+	 * @param int $limit       Maximum rows.
+	 * @param int $offset      Row offset.
+	 * @return list<array<string,int|string|null>>
+	 */
+	private function spend_reward_page( int $customer_id, int $limit, int $offset ): array {
+		global $wpdb;
+		$progress = $this->tables->spend_reward_progress();
+		$rules    = $this->tables->spend_reward_rules();
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin tables and prepared bounded paging values.
+		$sql = $wpdb->prepare(
+			"SELECT p.id,r.version,r.mode,r.cycle,r.threshold_amount,r.reward_amount,r.currency,p.qualifying_spend,p.qualifying_order_count,p.awarded_count,p.reversed_count,p.pending_recovery,p.created_at_gmt,p.updated_at_gmt
+			 FROM {$progress} p INNER JOIN {$rules} r ON r.id=p.rule_id WHERE p.customer_id=%d ORDER BY p.id ASC LIMIT %d OFFSET %d",
+			$customer_id,
+			$limit,
+			$offset
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		return $this->rows( $sql );
 	}
 

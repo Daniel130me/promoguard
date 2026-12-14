@@ -1,9 +1,104 @@
 # Changelog
 
+## [0.5.0] - 2026-12-13
+
+### Added
+
+- A native affiliate program with applications, approval, signed referral
+  attribution, aggregate click reporting, referred customers, and an accessible
+  WooCommerce My Account area.
+- Global and product-level percentage or currency-specific fixed commissions,
+  immutable checkout snapshots, manual or delayed release, first-purchase or
+  repeat-purchase policies, and refund reconciliation.
+- Exact, currency-scoped affiliate accounts and an append-only ledger with
+  partial withdrawal reservations and optimistic lifecycle versioning.
+- Manual bank-transfer withdrawals using authenticated encrypted bank profiles
+  and immutable request snapshots; PromoGuard does not connect a payment gateway.
+- Atomic same-currency conversion of approved affiliate earnings to PromoGuard
+  store credit.
+- Capability-separated administration, lifecycle emails, WordPress privacy
+  export/erasure support, click retention, and bank-snapshot retention.
+
+### Security
+
+- Bank-detail viewing, bank-request approval, and bank settlement are restricted
+  to administrator-only capabilities. Shop Managers can approve store-credit
+  conversions without access to bank data.
+- Referral cookies are signed, self-referrals are rejected, financial mutations
+  are transactional and idempotent, and bank instructions require PHP Sodium.
+
+## [0.4.0] - 2026-09-24
+
+- Added immutable, currency-scoped spend-reward rule versions with cumulative or single-order qualification and one-time or repeating cycles.
+- Added Action Scheduler order evaluation, exact qualifying-spend accounting, idempotent awards, refund reversals, and reservation-safe pending recovery.
+- Added customer recovery/waiver controls, customer and My Account progress, spend-reward reports, audit events, and privacy handling.
+- Preserved signup bonuses, coupon campaigns, redemption, refund restoration, and existing customer controls as independent systems.
+- Fixed the historical-indexing status view so an empty successful WordPress REST response is displayed as an idle state instead of a JSON parsing error.
+
 All notable changes to PromoGuard for WooCommerce are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses semantic versioning once a public release line begins.
+
+## [0.3.0] - 2026-09-09
+
+### Added
+
+- Business reporting for store-credit issuance, use, refunds, withdrawals,
+  outstanding liability, reservations, coupon cost, assisted orders, revenue,
+  customers reached, and promotion cost rate.
+- Previous-period comparisons, daily movement, customer performance, a unified
+  cursor-based audit trail, and CSV export of loaded audit rows.
+- Read-only reporting endpoints with bounded UTC filters, resilient retries,
+  and support request IDs for unexpected failures.
+
+### Changed
+
+- Replaced Dashboard, Analytics, Usage history, and Decisions navigation with a
+  single Reports workspace organized into five clearly explained sections.
+- Preserved legacy report URL hashes by redirecting them to Reports.
+- Added report indexes through additive migration 1.5.0 and shared cache
+  invalidation for coupon and store-credit mutations.
+- Added an early PHP-version guard so replacing an active copy on an older
+  server shows an upgrade notice instead of triggering Composer's fatal check.
+
+### Security
+
+- Reporting remains read-only and protected by `view_promoguard_reports`.
+- Campaign and customer capabilities, immutable ledgers, and existing grant,
+  withdraw, suspension, refund, and lifecycle rules remain unchanged.
+
+## [0.2.0] - 2026-08-27
+
+### Added
+
+- A customer promotion workspace showing currency-separated store-credit
+  balances, campaign/coupon usage, ledger entries, and staff action history.
+- Audited, idempotent store-credit grants and withdrawals that preserve the
+  append-only ledger and never withdraw reserved funds.
+- Customer-level suspension controls for store-credit redemption and
+  PromoGuard campaign coupon redemption.
+- A dedicated customer-promotion capability for administrators, Shop Managers,
+  and explicitly authorized custom staff roles.
+- WordPress personal-data export and erasure handling for the new staff-action
+  records and customer promotion controls.
+
+### Changed
+
+- Reorganized analytics into Summary, Campaign performance, and Denials
+  sections with clearer explanations and named campaign selectors.
+- Replaced raw campaign-ID inputs in usage and decision reports with bounded,
+  name-sorted campaign options; internal IDs remain secondary references.
+- Newer WordPress and WooCommerce versions no longer deactivate PromoGuard;
+  minimum supported versions remain enforced.
+
+### Security
+
+- Customer write operations require `manage_promoguard_customer_promotions`.
+- Customer targets are limited to configured customer roles, write reasons are
+  required, amounts are exact decimals, and every adjustment is idempotent.
+- Database migration 1.4.0 is additive and preserves existing campaign,
+  customer, usage, order, and store-credit records.
 
 ## [0.1.0-dev] - 2026-07-25
 

@@ -7,6 +7,7 @@
 
 namespace PromoGuard\Activation;
 
+use PromoGuard\Affiliate\Schema as AffiliateSchema;
 use PromoGuard\Support\TableNames;
 
 /**
@@ -31,9 +32,15 @@ final class Schema {
 		$credit_accounts          = $tables->credit_accounts();
 		$credit_transactions      = $tables->credit_transactions();
 		$credit_reservations      = $tables->credit_reservations();
+		$administration_actions   = $tables->administration_actions();
+		$spend_reward_rules       = $tables->spend_reward_rules();
+		$spend_reward_orders      = $tables->spend_reward_orders();
+		$spend_reward_progress    = $tables->spend_reward_progress();
+		$spend_reward_awards      = $tables->spend_reward_awards();
+		$spend_reward_recoveries  = $tables->spend_reward_recoveries();
 		$engine_and_character_set = 'ENGINE=InnoDB ' . trim( $charset_collate );
 
-		return array(
+		$statements = array(
 			"CREATE TABLE {$campaigns} (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				uuid char(36) NOT NULL,
@@ -148,7 +155,8 @@ final class Schema {
 				KEY customer_status (customer_id, status),
 				KEY status_expiry (status, reserved_until_gmt),
 				KEY campaign_consumed (campaign_id, consumed_at_gmt),
-				KEY consumed_at_gmt (consumed_at_gmt)
+				KEY consumed_at_gmt (consumed_at_gmt),
+				KEY restored_at_gmt (restored_at_gmt)
 			) {$engine_and_character_set};",
 			"CREATE TABLE {$decisions} (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -204,7 +212,8 @@ final class Schema {
 				UNIQUE KEY source_reference (source, reference_key),
 				KEY user_created (wp_user_id, created_at_gmt),
 				KEY account_created (account_id, created_at_gmt),
-				KEY type_created (type, created_at_gmt)
+				KEY type_created (type, created_at_gmt),
+				KEY created_at_gmt (created_at_gmt)
 			) {$engine_and_character_set};",
 			"CREATE TABLE {$credit_reservations} (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -227,8 +236,134 @@ final class Schema {
 				UNIQUE KEY order_id (order_id),
 				KEY account_status (account_id, status),
 				KEY user_created (wp_user_id, reserved_at_gmt),
-				KEY status_updated (status, updated_at_gmt)
+				KEY status_updated (status, updated_at_gmt),
+				KEY consumed_at_gmt (consumed_at_gmt)
+			) {$engine_and_character_set};",
+			"CREATE TABLE {$administration_actions} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				actor_user_id bigint(20) unsigned NOT NULL,
+				customer_user_id bigint(20) unsigned NOT NULL,
+				action varchar(64) NOT NULL,
+				reference_key varchar(191) NOT NULL,
+				subject_type varchar(32) NOT NULL,
+				subject_id bigint(20) unsigned NULL,
+				amount decimal(26,8) NULL,
+				currency char(3) NULL,
+				reason varchar(255) NOT NULL,
+				metadata longtext NOT NULL,
+				created_at_gmt datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY reference_key (reference_key),
+				KEY customer_created (customer_user_id, created_at_gmt),
+				KEY actor_created (actor_user_id, created_at_gmt),
+				KEY action_created (action, created_at_gmt)
+			) {$engine_and_character_set};",
+			"CREATE TABLE {$spend_reward_rules} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				uuid char(36) NOT NULL,
+				version int(10) unsigned NOT NULL,
+				status varchar(20) NOT NULL,
+				mode varchar(20) NOT NULL,
+				cycle varchar(20) NOT NULL,
+				threshold_amount decimal(26,8) NOT NULL,
+				reward_amount decimal(26,8) NOT NULL,
+				currency char(3) NOT NULL,
+				change_reason varchar(255) NOT NULL,
+				created_by bigint(20) unsigned NOT NULL,
+				starts_at_gmt datetime NOT NULL,
+				ends_at_gmt datetime NULL,
+				created_at_gmt datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY uuid (uuid),
+				UNIQUE KEY version (version),
+				KEY status_started (status, starts_at_gmt),
+				KEY ended (ends_at_gmt)
+			) {$engine_and_character_set};",
+			"CREATE TABLE {$spend_reward_orders} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				rule_id bigint(20) unsigned NOT NULL,
+				customer_id bigint(20) unsigned NOT NULL,
+				wp_user_id bigint(20) unsigned NOT NULL,
+				order_id bigint(20) unsigned NOT NULL,
+				currency char(3) NOT NULL,
+				gross_qualifying decimal(26,8) NOT NULL DEFAULT 0,
+				refunded_qualifying decimal(26,8) NOT NULL DEFAULT 0,
+				credit_funded decimal(26,8) NOT NULL DEFAULT 0,
+				net_qualifying decimal(26,8) NOT NULL DEFAULT 0,
+				is_qualifying tinyint(1) NOT NULL DEFAULT 0,
+				order_status varchar(20) NOT NULL,
+				paid_at_gmt datetime NULL,
+				last_evaluated_at_gmt datetime NOT NULL,
+				created_at_gmt datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY rule_order (rule_id, order_id),
+				UNIQUE KEY order_id (order_id),
+				KEY rule_customer (rule_id, customer_id),
+				KEY customer_evaluated (customer_id, last_evaluated_at_gmt)
+			) {$engine_and_character_set};",
+			"CREATE TABLE {$spend_reward_progress} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				rule_id bigint(20) unsigned NOT NULL,
+				customer_id bigint(20) unsigned NOT NULL,
+				wp_user_id bigint(20) unsigned NOT NULL,
+				qualifying_spend decimal(26,8) NOT NULL DEFAULT 0,
+				qualifying_order_count int(10) unsigned NOT NULL DEFAULT 0,
+				entitled_count int(10) unsigned NOT NULL DEFAULT 0,
+				awarded_count int(10) unsigned NOT NULL DEFAULT 0,
+				reversed_count int(10) unsigned NOT NULL DEFAULT 0,
+				pending_recovery decimal(26,8) NOT NULL DEFAULT 0,
+				lock_version bigint(20) unsigned NOT NULL DEFAULT 0,
+				created_at_gmt datetime NOT NULL,
+				updated_at_gmt datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY rule_customer (rule_id, customer_id),
+				KEY customer_pending (customer_id, pending_recovery),
+				KEY rule_updated (rule_id, updated_at_gmt)
+			) {$engine_and_character_set};",
+			"CREATE TABLE {$spend_reward_awards} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				uuid char(36) NOT NULL,
+				progress_id bigint(20) unsigned NOT NULL,
+				rule_id bigint(20) unsigned NOT NULL,
+				customer_id bigint(20) unsigned NOT NULL,
+				wp_user_id bigint(20) unsigned NOT NULL,
+				award_sequence int(10) unsigned NOT NULL,
+				qualifying_order_id bigint(20) unsigned NOT NULL,
+				amount decimal(26,8) NOT NULL,
+				reversed_amount decimal(26,8) NOT NULL DEFAULT 0,
+				status varchar(24) NOT NULL,
+				grant_transaction_id bigint(20) unsigned NOT NULL,
+				created_at_gmt datetime NOT NULL,
+				updated_at_gmt datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY uuid (uuid),
+				UNIQUE KEY progress_sequence (progress_id, award_sequence),
+				UNIQUE KEY rule_customer_sequence (rule_id, customer_id, award_sequence),
+				KEY progress_status (progress_id, status),
+				KEY customer_created (customer_id, created_at_gmt)
+			) {$engine_and_character_set};",
+			"CREATE TABLE {$spend_reward_recoveries} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				uuid char(36) NOT NULL,
+				progress_id bigint(20) unsigned NOT NULL,
+				award_id bigint(20) unsigned NULL,
+				customer_id bigint(20) unsigned NOT NULL,
+				wp_user_id bigint(20) unsigned NOT NULL,
+				action varchar(24) NOT NULL,
+				amount decimal(26,8) NOT NULL,
+				ledger_transaction_id bigint(20) unsigned NULL,
+				actor_user_id bigint(20) unsigned NULL,
+				reason varchar(255) NOT NULL,
+				reference_key varchar(191) NOT NULL,
+				created_at_gmt datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY uuid (uuid),
+				UNIQUE KEY reference_key (reference_key),
+				KEY progress_created (progress_id, created_at_gmt),
+				KEY customer_action (customer_id, action)
 			) {$engine_and_character_set};",
 		);
+
+		return array_merge( $statements, AffiliateSchema::statements( $tables, $engine_and_character_set ) );
 	}
 }

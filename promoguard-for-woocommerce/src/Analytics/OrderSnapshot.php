@@ -14,9 +14,11 @@ final class OrderSnapshot {
 	 *
 	 * @param string $currency Order currency code.
 	 * @param string $total    Order total.
+	 * @param string $refunded Amount refunded through WooCommerce.
 	 */
 	public function __construct(
 		public readonly string $currency,
-		public readonly string $total
+		public readonly string $total,
+		public readonly string $refunded = '0'
 	) {}
 }

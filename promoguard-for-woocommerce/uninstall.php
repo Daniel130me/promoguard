@@ -2,8 +2,8 @@
 /**
  * PromoGuard uninstall entry point.
  *
- * Data removal is intentionally deferred until the opt-in uninstall policy is
- * implemented and tested. Deactivation and uninstall therefore preserve data.
+ * Data removal occurs only when the administrator explicitly enables PromoGuard's
+ * delete-data-on-uninstall option. Deactivation always preserves data.
  *
  * @package PromoGuard
  */

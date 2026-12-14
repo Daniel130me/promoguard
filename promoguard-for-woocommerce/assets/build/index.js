@@ -364,6 +364,25 @@
 		elements.pageStatus.textContent = sprintf( __( 'Page %1$d of %2$d', 'promoguard-for-woocommerce' ), state.page, state.pages );
 	}
 
+	function populateReportCampaignFilters( campaigns ) {
+		[ 'promoguard-usage-campaign', 'promoguard-decision-campaign', 'promoguard-analytics-campaign' ].forEach( ( id ) => {
+			const select = document.getElementById( id );
+			if ( ! select ) return;
+			const selected = select.value;
+			select.replaceChildren( new Option( __( 'All campaigns', 'promoguard-for-woocommerce' ), '' ) );
+			campaigns.forEach( ( campaign ) => select.add( new Option( `${ campaign.name } (${ campaign.status })`, String( campaign.id ) ) ) );
+			select.value = selected;
+		} );
+	}
+
+	async function loadCampaignOptions() {
+		try {
+			populateReportCampaignFilters( await request( '/administration/campaign-options' ) );
+		} catch ( error ) {
+			// The reports remain usable without a campaign filter when this secondary request fails.
+		}
+	}
+
 	async function loadCampaigns() {
 		setLoading( true );
 		clearNotice();
@@ -596,6 +615,7 @@
 				} ),
 				method: 'POST',
 			} );
+			await loadCampaignOptions();
 			elements.form.reset();
 			state.slugDirty = false;
 			state.page = 1;
@@ -610,6 +630,7 @@
 	} );
 
 	loadCampaigns();
+	loadCampaignOptions();
 }() );
 
 /** PromoGuard full administration navigation and report views. */
@@ -631,12 +652,16 @@
 	};
 	const viewCopy = {
 		analytics: {
-			description: __( 'Measure campaign activity with bounded, currency-safe reports and explicit filters.', 'promoguard-for-woocommerce' ),
-			title: __( 'Analytics', 'promoguard-for-woocommerce' ),
+			description: __( 'Understand promotion spending, outstanding credit, customer activity, and campaign results.', 'promoguard-for-woocommerce' ),
+			title: __( 'Reports', 'promoguard-for-woocommerce' ),
 		},
 		campaigns: {
 			description: __( 'Organize native WooCommerce coupons without changing coupon ownership or order history.', 'promoguard-for-woocommerce' ),
 			title: __( 'Campaigns', 'promoguard-for-woocommerce' ),
+		},
+		customers: {
+			description: __( 'Review and manage each customer\'s store credit, campaign coupons, usage, and access.', 'promoguard-for-woocommerce' ),
+			title: __( 'Customers', 'promoguard-for-woocommerce' ),
 		},
 		dashboard: {
 			description: __( 'Monitor campaign and usage lifecycle records without running expensive order scans.', 'promoguard-for-woocommerce' ),
@@ -667,6 +692,7 @@
 	const headerTitle = byId( 'promoguard-page-title' );
 	const headerDescription = byId( 'promoguard-page-description' );
 	const createCampaign = byId( 'promoguard-create-toggle' );
+	const legacyReportViews = new Set( [ 'dashboard', 'usages', 'decisions' ] );
 
 
 	function buildRequestUrl( path ) {
@@ -695,6 +721,7 @@
 	}
 
 	function setView( requestedView, updateHash = true ) {
+		requestedView = legacyReportViews.has( requestedView ) ? 'analytics' : requestedView;
 		const available = navigation.some( ( item ) => item.dataset.promoguardView === requestedView );
 		const view = available ? requestedView : 'campaigns';
 
@@ -969,23 +996,33 @@
 	setView( requested || defaultView, ! requested );
 }() );
 
-/** PromoGuard analytics administration view. */
+/** PromoGuard business reporting workspace. */
 ( function () {
 	'use strict';
 
 	const config = window.PromoGuardAdmin;
 	const root = config ? document.getElementById( config.rootId ) : null;
-	if ( ! root || ! window.wp?.i18n ) {
-		return;
-	}
+	if ( ! root || ! window.wp?.i18n ) return;
 
-	const { __, sprintf } = window.wp.i18n;
+	const { __, _n, sprintf } = window.wp.i18n;
 	const byId = ( id ) => document.getElementById( id );
+	const REQUEST_TIMEOUT_MS = 20000;
+	const RETRYABLE_STATUSES = new Set( [ 502, 503, 504 ] );
 	const state = {
-		loaded: false,
-		loading: false,
-		campaigns: { confirmedPage: 1, loading: false, page: 1, pages: 1, perPage: 10 },
+		activeTab: 'overview',
+		loaded: new Set(),
+		loading: new Set(),
+		campaigns: { page: 1, confirmedPage: 1, pages: 1, perPage: 20 },
+		customers: { page: 1, confirmedPage: 1, hasNext: false, perPage: 25 },
+		activity: { cursor: null, items: [] },
 	};
+
+	class ReportRequestError extends Error {
+		constructor( message, requestId = '' ) {
+			super( message );
+			this.requestId = requestId;
+		}
+	}
 
 	function buildRequestUrl( path ) {
 		const url = new URL( config.restUrl, window.location.origin );
@@ -1000,75 +1037,114 @@
 		return url.toString();
 	}
 
-	async function request( path ) {
-		const response = await window.fetch( buildRequestUrl( path ), {
-			credentials: 'same-origin',
-			headers: { Accept: 'application/json', 'X-WP-Nonce': config.nonce },
-		} );
-		const data = await response.json();
-		if ( ! response.ok ) {
-			throw new Error( data?.message || __( 'PromoGuard could not complete the request.', 'promoguard-for-woocommerce' ) );
+	async function request( path, retry = true ) {
+		const controller = new AbortController();
+		const timeout = window.setTimeout( () => controller.abort(), REQUEST_TIMEOUT_MS );
+		try {
+			const response = await window.fetch( buildRequestUrl( path ), {
+				credentials: 'same-origin',
+				headers: { Accept: 'application/json', 'X-WP-Nonce': config.nonce },
+				signal: controller.signal,
+			} );
+			const text = await response.text();
+			let data = null;
+			try {
+				data = text ? JSON.parse( text ) : null;
+			} catch ( error ) {
+				throw new ReportRequestError( __( 'The server returned an unreadable response. Please try again.', 'promoguard-for-woocommerce' ) );
+			}
+			if ( retry && RETRYABLE_STATUSES.has( response.status ) ) return request( path, false );
+			if ( ! response.ok ) {
+				throw new ReportRequestError(
+					data?.message || __( 'PromoGuard could not load this report.', 'promoguard-for-woocommerce' ),
+					data?.data?.request_id || ''
+				);
+			}
+			return data;
+		} catch ( error ) {
+			if ( retry && ( 'AbortError' === error.name || error instanceof TypeError ) ) return request( path, false );
+			if ( 'AbortError' === error.name ) {
+				throw new ReportRequestError( __( 'The report request timed out. Try a shorter date range or try again.', 'promoguard-for-woocommerce' ) );
+			}
+			if ( error instanceof TypeError ) {
+				throw new ReportRequestError( __( 'PromoGuard could not reach the server. Check your connection and try again.', 'promoguard-for-woocommerce' ) );
+			}
+			throw error;
+		} finally {
+			window.clearTimeout( timeout );
 		}
-		return data;
 	}
 
 	function filterParameters() {
 		const parameters = new URLSearchParams();
 		new window.FormData( byId( 'promoguard-analytics-filters' ) ).forEach( ( value, key ) => {
 			const normalized = String( value ).trim();
-			if ( ! normalized ) {
-				return;
-			}
+			if ( ! normalized ) return;
 			if ( 'starts_at_gmt' === key || 'ends_at_gmt' === key ) {
 				parameters.set( key, new Date( `${ normalized }Z` ).toISOString() );
 			} else {
-				parameters.set( key, normalized );
+				parameters.set( key, 'currency' === key ? normalized.toUpperCase() : normalized );
 			}
 		} );
 		return parameters;
 	}
 
-	function reportPath( route, parameters ) {
+	function reportPath( route, extra = {}, allowed = null ) {
+		const parameters = filterParameters();
+		if ( allowed ) {
+			[ ...parameters.keys() ].forEach( ( key ) => {
+				if ( ! allowed.has( key ) ) parameters.delete( key );
+			} );
+		}
+		Object.entries( extra ).forEach( ( [ key, value ] ) => {
+			if ( null !== value && '' !== value ) parameters.set( key, String( value ) );
+		} );
 		const query = parameters.toString();
 		return `${ route }${ query ? `?${ query }` : '' }`;
 	}
 
-	function summaryPath() {
-		return reportPath( '/analytics/summary', filterParameters() );
+	function showError( error ) {
+		const notice = byId( 'promoguard-analytics-error' );
+		const suffix = error.requestId ? sprintf( __( ' Request ID: %s', 'promoguard-for-woocommerce' ), error.requestId ) : '';
+		notice.querySelector( 'p' ).textContent = `${ error.message }${ suffix }`;
+		notice.hidden = false;
 	}
 
-	function campaignPath() {
-		const parameters = filterParameters();
-		parameters.set( 'page', String( state.campaigns.page ) );
-		parameters.set( 'per_page', String( state.campaigns.perPage ) );
-		return reportPath( '/analytics/campaigns', parameters );
-	}
-
-	function createCell( label, value, className = '' ) {
-		const cell = document.createElement( 'td' );
-		cell.dataset.label = label;
-		cell.className = className;
-		cell.textContent = value;
-		return cell;
+	function clearError() {
+		byId( 'promoguard-analytics-error' ).hidden = true;
 	}
 
 	function formatMoney( amount, currency ) {
+		const numeric = Number( amount );
+		if ( ! Number.isFinite( numeric ) || ! currency ) return `${ currency || '' } ${ amount ?? '—' }`.trim();
 		try {
-			return new Intl.NumberFormat( undefined, {
-				currency,
-				currencyDisplay: 'code',
-				style: 'currency',
-			} ).format( Number( amount ) );
+			return new Intl.NumberFormat( undefined, { style: 'currency', currency, currencyDisplay: 'code' } ).format( numeric );
 		} catch ( error ) {
 			return `${ currency } ${ amount }`;
 		}
 	}
 
 	function formatCount( value ) {
-		return new Intl.NumberFormat().format( value );
+		return new Intl.NumberFormat().format( Number( value ) || 0 );
 	}
 
-	function renderEmptyRow( body, columns, message ) {
+	function formatDate( value, includeTime = true ) {
+		if ( ! value ) return '—';
+		return new Intl.DateTimeFormat( undefined, includeTime
+			? { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }
+			: { dateStyle: 'medium', timeZone: 'UTC' }
+		).format( new Date( value ) );
+	}
+
+	function createCell( label, value, className = '' ) {
+		const cell = document.createElement( 'td' );
+		cell.dataset.label = label;
+		cell.className = className;
+		cell.textContent = value ?? '—';
+		return cell;
+	}
+
+	function emptyRow( body, columns, message ) {
 		const row = document.createElement( 'tr' );
 		const cell = document.createElement( 'td' );
 		cell.colSpan = columns;
@@ -1077,214 +1153,726 @@
 		body.replaceChildren( row );
 	}
 
-	function renderSummary( data ) {
-		Object.entries( data.totals ).forEach( ( [ key, value ] ) => {
-			const metric = root.querySelector( `[data-promoguard-analytics-metric="${ key }"]` );
-			if ( metric ) {
-				metric.textContent = formatCount( value );
-			}
-		} );
-
-		const currencyBody = byId( 'promoguard-analytics-currency-rows' );
-		if ( 0 === data.currencies.length ) {
-			renderEmptyRow( currencyBody, 8, __( 'No consumed or restored discounts in this period.', 'promoguard-for-woocommerce' ) );
-		} else {
-			const fragment = document.createDocumentFragment();
-			data.currencies.forEach( ( item ) => {
-				const row = document.createElement( 'tr' );
-				row.append(
-					createCell( __( 'Currency', 'promoguard-for-woocommerce' ), item.currency ),
-					createCell( __( 'Redemptions', 'promoguard-for-woocommerce' ), formatCount( item.redemptions ), 'promoguard-admin__number' ),
-					createCell( __( 'Consumed discount', 'promoguard-for-woocommerce' ), formatMoney( item.discount_amount, item.currency ), 'promoguard-admin__number' ),
-					createCell( __( 'Average discount', 'promoguard-for-woocommerce' ), formatMoney( item.average_discount_amount, item.currency ), 'promoguard-admin__number' ),
-					createCell( __( 'Orders', 'promoguard-for-woocommerce' ), formatCount( item.order_count ), 'promoguard-admin__number' ),
-					createCell( __( 'Order revenue', 'promoguard-for-woocommerce' ), formatMoney( item.revenue_amount, item.currency ), 'promoguard-admin__number' ),
-					createCell( __( 'Average order', 'promoguard-for-woocommerce' ), formatMoney( item.average_order_amount, item.currency ), 'promoguard-admin__number' ),
-					createCell( __( 'Restored discount', 'promoguard-for-woocommerce' ), formatMoney( item.restored_discount_amount, item.currency ), 'promoguard-admin__number' )
-				);
-				fragment.append( row );
-			} );
-			currencyBody.replaceChildren( fragment );
-		}
-
-		const denialBody = byId( 'promoguard-analytics-denial-rows' );
-		if ( 0 === data.denial_reasons.length ) {
-			renderEmptyRow( denialBody, 2, __( 'No persisted denials in this period.', 'promoguard-for-woocommerce' ) );
-		} else {
-			const fragment = document.createDocumentFragment();
-			data.denial_reasons.forEach( ( item ) => {
-				const row = document.createElement( 'tr' );
-				row.append(
-					createCell( __( 'Reason', 'promoguard-for-woocommerce' ), item.reason ),
-					createCell( __( 'Denied attempts', 'promoguard-for-woocommerce' ), formatCount( item.count ), 'promoguard-admin__number' )
-				);
-				fragment.append( row );
-			} );
-			denialBody.replaceChildren( fragment );
-		}
+	function comparison( current, previous ) {
+		const now = Number( current );
+		const before = Number( previous );
+		if ( 0 === before ) return 0 === now ? __( 'No change', 'promoguard-for-woocommerce' ) : __( 'New in this period', 'promoguard-for-woocommerce' );
+		const percent = ( ( now - before ) / Math.abs( before ) ) * 100;
+		return sprintf( __( '%1$s%2$s%% vs previous period', 'promoguard-for-woocommerce' ), percent > 0 ? '+' : '', percent.toFixed( 1 ) );
 	}
 
-	function campaignCurrencyCell( currencies ) {
-		const cell = createCell( __( 'Currency facts', 'promoguard-for-woocommerce' ), '' );
-		cell.classList.add( 'promoguard-analytics__currency-list' );
-		if ( 0 === currencies.length ) {
-			cell.textContent = __( 'No monetary usage', 'promoguard-for-woocommerce' );
-			return cell;
+	function metric( label, value, previousValue = null ) {
+		const article = document.createElement( 'article' );
+		article.className = 'promoguard-workspace__metric';
+		const name = document.createElement( 'span' );
+		const amount = document.createElement( 'strong' );
+		name.textContent = label;
+		amount.textContent = value;
+		article.append( name, amount );
+		if ( null !== previousValue ) {
+			const delta = document.createElement( 'small' );
+			delta.textContent = previousValue;
+			article.append( delta );
 		}
+		return article;
+	}
 
-		currencies.forEach( ( item ) => {
-			const line = document.createElement( 'span' );
-			line.textContent = sprintf(
-				__( '%1$s: %2$s discount, %3$s average', 'promoguard-for-woocommerce' ),
-				item.currency,
-				formatMoney( item.discount_amount, item.currency ),
-				formatMoney( item.average_discount_amount, item.currency )
+	function renderSummary( data ) {
+		const container = byId( 'promoguard-report-currency-sections' );
+		const fragment = document.createDocumentFragment();
+		if ( 0 === data.currencies.length ) {
+			const empty = document.createElement( 'div' );
+			empty.className = 'promoguard-reports__empty';
+			empty.textContent = __( 'No promotion spending was recorded in this period. Try a wider date range.', 'promoguard-for-woocommerce' );
+			fragment.append( empty );
+		}
+		data.currencies.forEach( ( item ) => {
+			const section = document.createElement( 'section' );
+			section.className = 'promoguard-reports__currency';
+			const heading = document.createElement( 'h3' );
+			heading.textContent = sprintf( __( '%s promotion performance', 'promoguard-for-woocommerce' ), item.currency );
+			const metrics = document.createElement( 'div' );
+			metrics.className = 'promoguard-workspace__metrics promoguard-reports__metrics';
+			const previous = item.previous || {};
+			metrics.append(
+				metric( __( 'Net promotion cost', 'promoguard-for-woocommerce' ), formatMoney( item.total_promotion_cost, item.currency ), comparison( item.total_promotion_cost, previous.total_promotion_cost ) ),
+				metric( __( 'Coupon cost', 'promoguard-for-woocommerce' ), formatMoney( item.net_coupon_cost, item.currency ), comparison( item.net_coupon_cost, previous.net_coupon_cost ) ),
+				metric( __( 'Store credit used (net)', 'promoguard-for-woocommerce' ), formatMoney( item.net_credit_cost, item.currency ), comparison( item.net_credit_cost, previous.net_credit_cost ) ),
+				metric( __( 'Outstanding store credit', 'promoguard-for-woocommerce' ), formatMoney( item.outstanding_credit, item.currency ) ),
+				metric( __( 'Orders using promotions', 'promoguard-for-woocommerce' ), formatCount( item.assisted_orders ), comparison( item.assisted_orders, previous.assisted_orders ) ),
+				metric( __( 'Customers reached', 'promoguard-for-woocommerce' ), formatCount( item.unique_customers ), comparison( item.unique_customers, previous.unique_customers ) ),
+				metric( __( 'Revenue on assisted orders', 'promoguard-for-woocommerce' ), formatMoney( item.net_revenue, item.currency ), comparison( item.net_revenue, previous.net_revenue ) ),
+				metric( __( 'Promotion cost rate', 'promoguard-for-woocommerce' ), null === item.promotion_cost_rate ? '—' : `${ item.promotion_cost_rate }%` )
 			);
-			cell.append( line );
+			section.append( heading, metrics );
+			fragment.append( section );
 		} );
-		return cell;
+		container.replaceChildren( fragment );
+		renderCredit( data.currencies );
+		renderTrend( data.trend );
+	}
+
+	function renderCredit( items ) {
+		const body = byId( 'promoguard-report-credit-rows' );
+		if ( 0 === items.length ) return emptyRow( body, 8, __( 'No store-credit figures are available for this selection.', 'promoguard-for-woocommerce' ) );
+		const fragment = document.createDocumentFragment();
+		items.forEach( ( item ) => {
+			const row = document.createElement( 'tr' );
+			row.append(
+				createCell( __( 'Currency', 'promoguard-for-woocommerce' ), item.currency ),
+				createCell( __( 'Issued', 'promoguard-for-woocommerce' ), formatMoney( item.credit_issued, item.currency ) ),
+				createCell( __( 'Used', 'promoguard-for-woocommerce' ), formatMoney( item.credit_used, item.currency ) ),
+				createCell( __( 'Refunded', 'promoguard-for-woocommerce' ), formatMoney( item.credit_refunded, item.currency ) ),
+				createCell( __( 'Withdrawn', 'promoguard-for-woocommerce' ), formatMoney( item.credit_withdrawn, item.currency ) ),
+				createCell( __( 'Outstanding', 'promoguard-for-woocommerce' ), formatMoney( item.outstanding_credit, item.currency ) ),
+				createCell( __( 'Reserved', 'promoguard-for-woocommerce' ), formatMoney( item.reserved_credit, item.currency ) ),
+				createCell( __( 'Available', 'promoguard-for-woocommerce' ), formatMoney( item.available_credit, item.currency ) )
+			);
+			fragment.append( row );
+		} );
+		body.replaceChildren( fragment );
+	}
+
+	function renderSpendRewards( data ) {
+		const body = byId( 'promoguard-report-spend-reward-rows' );
+		if ( 0 === data.currencies.length ) return emptyRow( body, 8, __( 'No spend-reward activity has been recorded.', 'promoguard-for-woocommerce' ) );
+		const fragment = document.createDocumentFragment();
+		data.currencies.forEach( ( item ) => {
+			const row = document.createElement( 'tr' );
+			row.append(
+				createCell( __( 'Currency', 'promoguard-for-woocommerce' ), item.currency ),
+				createCell( __( 'Qualifying spend', 'promoguard-for-woocommerce' ), formatMoney( item.qualifying_net_spend, item.currency ) ),
+				createCell( __( 'Issued', 'promoguard-for-woocommerce' ), formatMoney( item.rewards_issued, item.currency ) ),
+				createCell( __( 'Reversed', 'promoguard-for-woocommerce' ), formatMoney( item.rewards_reversed, item.currency ) ),
+				createCell( __( 'Net liability', 'promoguard-for-woocommerce' ), formatMoney( item.net_reward_liability, item.currency ) ),
+				createCell( __( 'Progressing', 'promoguard-for-woocommerce' ), formatCount( item.customers_progressing ) ),
+				createCell( __( 'Qualified', 'promoguard-for-woocommerce' ), formatCount( item.customers_qualified ) ),
+				createCell( __( 'Pending recovery', 'promoguard-for-woocommerce' ), `${ formatCount( item.pending_recovery_count ) } · ${ formatMoney( item.pending_recovery_amount, item.currency ) }` )
+			);
+			fragment.append( row );
+		} );
+		body.replaceChildren( fragment );
+	}
+
+	function renderTrend( items ) {
+		const body = byId( 'promoguard-report-trend-rows' );
+		if ( 0 === items.length ) return emptyRow( body, 5, __( 'No daily promotion movement in this period.', 'promoguard-for-woocommerce' ) );
+		const fragment = document.createDocumentFragment();
+		items.forEach( ( item ) => {
+			const restored = Number( item.credit_refunded ) + Number( item.coupon_refunded );
+			const row = document.createElement( 'tr' );
+			row.append(
+				createCell( __( 'Date', 'promoguard-for-woocommerce' ), formatDate( `${ item.activity_date }T00:00:00Z`, false ) ),
+				createCell( __( 'Currency', 'promoguard-for-woocommerce' ), item.currency ),
+				createCell( __( 'Coupon cost', 'promoguard-for-woocommerce' ), formatMoney( item.coupon_cost, item.currency ) ),
+				createCell( __( 'Credit used', 'promoguard-for-woocommerce' ), formatMoney( item.credit_used, item.currency ) ),
+				createCell( __( 'Restored', 'promoguard-for-woocommerce' ), formatMoney( restored, item.currency ) )
+			);
+			fragment.append( row );
+		} );
+		body.replaceChildren( fragment );
+	}
+
+	function campaignCost( currencies ) {
+		if ( ! currencies?.length ) return __( 'No monetary usage', 'promoguard-for-woocommerce' );
+		return currencies.map( ( item ) => formatMoney( item.discount_amount, item.currency ) ).join( ' · ' );
 	}
 
 	function renderCampaigns( data ) {
 		const body = byId( 'promoguard-analytics-campaign-rows' );
-		if ( 0 === data.items.length ) {
-			renderEmptyRow( body, 7, __( 'No campaign activity in this period.', 'promoguard-for-woocommerce' ) );
-		} else {
+		if ( 0 === data.items.length ) emptyRow( body, 7, __( 'No campaign coupon activity in this period.', 'promoguard-for-woocommerce' ) );
+		else {
 			const fragment = document.createDocumentFragment();
 			data.items.forEach( ( item ) => {
 				const row = document.createElement( 'tr' );
 				row.append(
 					createCell( __( 'Campaign', 'promoguard-for-woocommerce' ), `${ item.campaign_name } (#${ item.campaign_id })` ),
-					createCell( __( 'Redemptions', 'promoguard-for-woocommerce' ), formatCount( item.redemptions ), 'promoguard-admin__number' ),
-					createCell( __( 'Customers', 'promoguard-for-woocommerce' ), formatCount( item.unique_customers ), 'promoguard-admin__number' ),
-					createCell( __( 'Orders', 'promoguard-for-woocommerce' ), formatCount( item.campaign_orders ), 'promoguard-admin__number' ),
-					createCell( __( 'Restored', 'promoguard-for-woocommerce' ), formatCount( item.refunds ), 'promoguard-admin__number' ),
-					createCell( __( 'Denials', 'promoguard-for-woocommerce' ), formatCount( item.denials ), 'promoguard-admin__number' ),
-					campaignCurrencyCell( item.currencies )
+					createCell( __( 'Redemptions', 'promoguard-for-woocommerce' ), formatCount( item.redemptions ) ),
+					createCell( __( 'Customers', 'promoguard-for-woocommerce' ), formatCount( item.unique_customers ) ),
+					createCell( __( 'Orders', 'promoguard-for-woocommerce' ), formatCount( item.campaign_orders ) ),
+					createCell( __( 'Restored', 'promoguard-for-woocommerce' ), formatCount( item.refunds ) ),
+					createCell( __( 'Denials', 'promoguard-for-woocommerce' ), formatCount( item.denials ) ),
+					createCell( __( 'Coupon cost', 'promoguard-for-woocommerce' ), campaignCost( item.currencies ) )
 				);
 				fragment.append( row );
 			} );
 			body.replaceChildren( fragment );
 		}
-
-		state.campaigns.pages = Math.max( 1, Math.ceil( data.total / data.per_page ) );
 		state.campaigns.page = data.page;
 		state.campaigns.confirmedPage = data.page;
-		byId( 'promoguard-analytics-campaign-page-status' ).textContent = sprintf(
-			__( 'Page %1$d of %2$d', 'promoguard-for-woocommerce' ),
-			state.campaigns.page,
-			state.campaigns.pages
+		state.campaigns.pages = Math.max( 1, Math.ceil( data.total / data.per_page ) );
+		byId( 'promoguard-analytics-campaign-page-status' ).textContent = sprintf( __( 'Page %1$d of %2$d', 'promoguard-for-woocommerce' ), state.campaigns.page, state.campaigns.pages );
+		byId( 'promoguard-analytics-campaign-status' ).textContent = sprintf(
+			_n( '%d campaign has activity.', '%d campaigns have activity.', data.total, 'promoguard-for-woocommerce' ),
+			data.total
 		);
-		byId( 'promoguard-analytics-campaign-status' ).textContent = 0 === data.total
-			? __( 'No campaign activity in this period.', 'promoguard-for-woocommerce' )
-			: sprintf( __( '%d campaigns with activity.', 'promoguard-for-woocommerce' ), data.total );
-		updateCampaignPagination();
+		updatePagination();
 	}
 
-	function updateCampaignPagination() {
-		byId( 'promoguard-analytics-campaign-previous' ).disabled = state.campaigns.loading || state.campaigns.page <= 1;
-		byId( 'promoguard-analytics-campaign-next' ).disabled = state.campaigns.loading || state.campaigns.page >= state.campaigns.pages;
-	}
-
-	async function loadCampaignPage() {
-		if ( state.campaigns.loading ) {
-			return;
+	function renderCustomers( data ) {
+		const body = byId( 'promoguard-report-customer-rows' );
+		if ( 0 === data.items.length ) emptyRow( body, 7, __( 'No customer promotion activity in this period.', 'promoguard-for-woocommerce' ) );
+		else {
+			const fragment = document.createDocumentFragment();
+			data.items.forEach( ( item ) => {
+				const row = document.createElement( 'tr' );
+				row.append(
+					createCell( __( 'Customer', 'promoguard-for-woocommerce' ), `${ item.display_name } · ${ item.user_email } (#${ item.wp_user_id })` ),
+					createCell( __( 'Currency', 'promoguard-for-woocommerce' ), item.currency ),
+					createCell( __( 'Credit used', 'promoguard-for-woocommerce' ), formatMoney( item.credit_used, item.currency ) ),
+					createCell( __( 'Credit refunded', 'promoguard-for-woocommerce' ), formatMoney( item.credit_refunded, item.currency ) ),
+					createCell( __( 'Coupon cost', 'promoguard-for-woocommerce' ), formatMoney( item.coupon_cost, item.currency ) ),
+					createCell( __( 'Coupon redemptions', 'promoguard-for-woocommerce' ), formatCount( item.coupon_redemptions ) ),
+					createCell( __( 'Current balance', 'promoguard-for-woocommerce' ), formatMoney( item.outstanding_credit, item.currency ) )
+				);
+				fragment.append( row );
+			} );
+			body.replaceChildren( fragment );
 		}
-		const status = byId( 'promoguard-analytics-campaign-status' );
-		const table = byId( 'promoguard-analytics-campaign-table' );
-		state.campaigns.loading = true;
-		table.setAttribute( 'aria-busy', 'true' );
-		status.textContent = __( 'Loading campaign performance...', 'promoguard-for-woocommerce' );
-		updateCampaignPagination();
+		state.customers.page = data.page;
+		state.customers.confirmedPage = data.page;
+		state.customers.hasNext = data.has_next;
+		byId( 'promoguard-report-customer-page-status' ).textContent = sprintf( __( 'Page %d', 'promoguard-for-woocommerce' ), data.page );
+		byId( 'promoguard-report-customer-status' ).textContent = sprintf(
+			_n( '%d customer shown.', '%d customers shown.', data.items.length, 'promoguard-for-woocommerce' ),
+			data.items.length
+		);
+		updatePagination();
+	}
+
+	const eventLabels = {
+		coupon_consumed: __( 'Coupon used', 'promoguard-for-woocommerce' ),
+		coupon_restored: __( 'Coupon restored', 'promoguard-for-woocommerce' ),
+		coupon_denied: __( 'Coupon denied', 'promoguard-for-woocommerce' ),
+		credit_redemption: __( 'Store credit used', 'promoguard-for-woocommerce' ),
+		credit_refund_restore: __( 'Store credit refunded', 'promoguard-for-woocommerce' ),
+		credit_admin_grant: __( 'Store credit added', 'promoguard-for-woocommerce' ),
+		credit_admin_withdraw: __( 'Store credit withdrawn', 'promoguard-for-woocommerce' ),
+		credit_spend_reward: __( 'Spend reward issued', 'promoguard-for-woocommerce' ),
+		credit_spend_reward_reversal: __( 'Spend reward reversed', 'promoguard-for-woocommerce' ),
+		credit_spend_reward_recovery: __( 'Spend reward recovered', 'promoguard-for-woocommerce' ),
+		spend_reward_contribution: __( 'Qualifying spend recalculated', 'promoguard-for-woocommerce' ),
+		spend_reward_rule_changed: __( 'Spend-reward rule changed', 'promoguard-for-woocommerce' ),
+		staff_spend_reward_recover: __( 'Pending reward recovered', 'promoguard-for-woocommerce' ),
+		staff_spend_reward_waive: __( 'Pending reward waived', 'promoguard-for-woocommerce' ),
+		credit_signup_bonus: __( 'Signup credit granted', 'promoguard-for-woocommerce' ),
+	};
+
+	function renderActivity( append = false ) {
+		const body = byId( 'promoguard-report-activity-rows' );
+		if ( 0 === state.activity.items.length ) return emptyRow( body, 7, __( 'No promotion activity matches this period.', 'promoguard-for-woocommerce' ) );
+		const fragment = document.createDocumentFragment();
+		const items = append ? state.activity.items.slice( body.rows.length ) : state.activity.items;
+		items.forEach( ( item ) => {
+			const row = document.createElement( 'tr' );
+			const campaign = [ item.campaign_name, item.coupon_code ].filter( Boolean ).join( ' · ' );
+			const explanation = [ item.reference, item.description ].filter( Boolean ).join( ' — ' );
+			row.append(
+				createCell( __( 'When', 'promoguard-for-woocommerce' ), formatDate( `${ item.event_at.replace( ' ', 'T' ) }Z` ) ),
+				createCell( __( 'Event', 'promoguard-for-woocommerce' ), eventLabels[ item.event_type ] || String( item.event_type ).replaceAll( '_', ' ' ) ),
+				createCell( __( 'Customer', 'promoguard-for-woocommerce' ), item.customer_user_id ? `#${ item.customer_user_id }` : '—' ),
+				createCell( __( 'Campaign / coupon', 'promoguard-for-woocommerce' ), campaign || '—' ),
+				createCell( __( 'Order', 'promoguard-for-woocommerce' ), item.order_id ? `#${ item.order_id }` : '—' ),
+				createCell( __( 'Amount', 'promoguard-for-woocommerce' ), null === item.amount ? '—' : formatMoney( item.amount, item.currency ) ),
+				createCell( __( 'Reference / explanation', 'promoguard-for-woocommerce' ), explanation || '—' )
+			);
+			fragment.append( row );
+		} );
+		if ( append ) body.append( fragment ); else body.replaceChildren( fragment );
+		byId( 'promoguard-report-export' ).disabled = false;
+	}
+
+	function renderHealth( health ) {
+		const container = byId( 'promoguard-report-health' );
+		const list = document.createElement( 'dl' );
+		[
+			[ __( 'Store-credit ledger entries', 'promoguard-for-woocommerce' ), formatCount( health.credit_events ) ],
+			[ __( 'Store-credit coverage', 'promoguard-for-woocommerce' ), `${ formatDate( health.credit_earliest, false ) } – ${ formatDate( health.credit_latest, false ) }` ],
+			[ __( 'Coupon usage entries', 'promoguard-for-woocommerce' ), formatCount( health.coupon_events ) ],
+			[ __( 'Coupon coverage', 'promoguard-for-woocommerce' ), `${ formatDate( health.coupon_earliest, false ) } – ${ formatDate( health.coupon_latest, false ) }` ],
+		].forEach( ( [ term, description ] ) => {
+			const dt = document.createElement( 'dt' );
+			const dd = document.createElement( 'dd' );
+			dt.textContent = term;
+			dd.textContent = description;
+			list.append( dt, dd );
+		} );
+		container.replaceChildren( list );
+	}
+
+	function updatePagination() {
+		byId( 'promoguard-analytics-campaign-previous' ).disabled = state.loading.has( 'campaigns' ) || state.campaigns.page <= 1;
+		byId( 'promoguard-analytics-campaign-next' ).disabled = state.loading.has( 'campaigns' ) || state.campaigns.page >= state.campaigns.pages;
+		byId( 'promoguard-report-customer-previous' ).disabled = state.loading.has( 'customers' ) || state.customers.page <= 1;
+		byId( 'promoguard-report-customer-next' ).disabled = state.loading.has( 'customers' ) || ! state.customers.hasNext;
+	}
+
+	async function loadSection( section, force = false ) {
+		if ( state.loading.has( section ) || ( state.loaded.has( section ) && ! force ) ) return;
+		state.loading.add( section );
+		clearError();
+		byId( 'promoguard-analytics-status' ).textContent = __( 'Loading report…', 'promoguard-for-woocommerce' );
+		updatePagination();
 		try {
-			renderCampaigns( await request( campaignPath() ) );
+			if ( 'overview' === section || 'credit' === section ) {
+				renderSummary( await request( reportPath( '/reports/summary' ) ) );
+				state.loaded.add( 'overview' );
+				state.loaded.add( 'credit' );
+			} else if ( 'campaigns' === section ) {
+				const allowed = new Set( [ 'starts_at_gmt', 'ends_at_gmt', 'campaign_id' ] );
+				renderCampaigns( await request( reportPath( '/analytics/campaigns', { page: state.campaigns.page, per_page: state.campaigns.perPage }, allowed ) ) );
+			} else if ( 'rewards' === section ) {
+				renderSpendRewards( await request( '/reports/spend-rewards' ) );
+			} else if ( 'customers' === section ) {
+				renderCustomers( await request( reportPath( '/reports/customers', { page: state.customers.page, per_page: state.customers.perPage } ) ) );
+			} else if ( 'audit' === section ) {
+				const [ activity, health ] = await Promise.all( [ request( reportPath( '/reports/activity', { limit: 50 } ) ), request( '/reports/data-health' ) ] );
+				state.activity.items = activity.items;
+				state.activity.cursor = activity.cursor;
+				renderActivity();
+				renderHealth( health );
+				byId( 'promoguard-report-activity-more' ).hidden = ! activity.has_more;
+				byId( 'promoguard-report-activity-status' ).textContent = sprintf( __( '%d activity records loaded.', 'promoguard-for-woocommerce' ), activity.items.length );
+			}
+			state.loaded.add( section );
+			byId( 'promoguard-analytics-status' ).textContent = __( 'Report is up to date.', 'promoguard-for-woocommerce' );
 		} catch ( error ) {
+			showError( error );
+			byId( 'promoguard-analytics-status' ).textContent = __( 'This report could not be loaded.', 'promoguard-for-woocommerce' );
 			state.campaigns.page = state.campaigns.confirmedPage;
-			status.textContent = error.message;
+			state.customers.page = state.customers.confirmedPage;
 		} finally {
-			state.campaigns.loading = false;
-			table.setAttribute( 'aria-busy', 'false' );
-			updateCampaignPagination();
+			state.loading.delete( section );
+			updatePagination();
 		}
 	}
 
-	async function load( force = false ) {
+	async function loadMoreActivity() {
+		if ( ! state.activity.cursor || state.loading.has( 'activity-more' ) ) return;
+		state.loading.add( 'activity-more' );
+		const button = byId( 'promoguard-report-activity-more' );
+		button.disabled = true;
+		try {
+			const data = await request( reportPath( '/reports/activity', { limit: 50, cursor: state.activity.cursor } ) );
+			state.activity.items.push( ...data.items );
+			state.activity.cursor = data.cursor;
+			renderActivity( true );
+			button.hidden = ! data.has_more;
+			byId( 'promoguard-report-activity-status' ).textContent = sprintf( __( '%d activity records loaded.', 'promoguard-for-woocommerce' ), state.activity.items.length );
+		} catch ( error ) {
+			showError( error );
+		} finally {
+			state.loading.delete( 'activity-more' );
+			button.disabled = false;
+		}
+	}
+
+	function setTab( name ) {
+		state.activeTab = name;
+		root.querySelectorAll( '[data-promoguard-analytics-tab]' ).forEach( ( tab ) => {
+			const active = tab.dataset.promoguardAnalyticsTab === name;
+			tab.classList.toggle( 'is-active', active );
+			if ( active ) tab.setAttribute( 'aria-current', 'page' ); else tab.removeAttribute( 'aria-current' );
+		} );
+		root.querySelectorAll( '[data-promoguard-analytics-panel]' ).forEach( ( panel ) => {
+			panel.hidden = panel.dataset.promoguardAnalyticsPanel !== name;
+		} );
+		loadSection( name );
+	}
+
+	function resetReports() {
+		state.loaded.clear();
+		state.campaigns.page = 1;
+		state.customers.page = 1;
+		state.activity = { cursor: null, items: [] };
+		loadSection( 'overview', true );
+		if ( 'overview' !== state.activeTab ) loadSection( state.activeTab, true );
+	}
+
+	function applyPreset( days ) {
+		const end = new Date();
+		const start = new Date( end.getTime() - ( days * 86400000 ) );
+		byId( 'promoguard-analytics-start' ).value = start.toISOString().slice( 0, 16 );
+		byId( 'promoguard-analytics-end' ).value = end.toISOString().slice( 0, 16 );
+		resetReports();
+	}
+
+	function csvValue( value ) {
+		return `"${ String( value ?? '' ).replaceAll( '"', '""' ) }"`;
+	}
+
+	function exportActivity() {
+		const columns = [ 'event_at', 'event_type', 'customer_user_id', 'campaign_name', 'campaign_id', 'coupon_code', 'order_id', 'amount', 'currency', 'reference', 'description', 'status' ];
+		const lines = [ columns.join( ',' ), ...state.activity.items.map( ( item ) => columns.map( ( column ) => csvValue( item[ column ] ) ).join( ',' ) ) ];
+		const blob = new Blob( [ `\uFEFF${ lines.join( '\r\n' ) }` ], { type: 'text/csv;charset=utf-8' } );
+		const link = document.createElement( 'a' );
+		link.href = URL.createObjectURL( blob );
+		link.download = `promoguard-activity-${ new Date().toISOString().slice( 0, 10 ) }.csv`;
+		link.click();
+		URL.revokeObjectURL( link.href );
+	}
+
+	root.querySelectorAll( '[data-promoguard-analytics-tab]' ).forEach( ( tab ) => tab.addEventListener( 'click', () => setTab( tab.dataset.promoguardAnalyticsTab ) ) );
+	root.querySelectorAll( '[data-promoguard-period]' ).forEach( ( button ) => button.addEventListener( 'click', () => applyPreset( Number( button.dataset.promoguardPeriod ) ) ) );
+	byId( 'promoguard-analytics-filters' )?.addEventListener( 'submit', ( event ) => { event.preventDefault(); resetReports(); } );
+	byId( 'promoguard-analytics-filters' )?.addEventListener( 'reset', () => window.setTimeout( resetReports, 0 ) );
+	byId( 'promoguard-analytics-refresh' )?.addEventListener( 'click', resetReports );
+	byId( 'promoguard-analytics-error' )?.querySelector( '[data-promoguard-retry]' )?.addEventListener( 'click', () => loadSection( state.activeTab, true ) );
+	byId( 'promoguard-report-activity-more' )?.addEventListener( 'click', loadMoreActivity );
+	byId( 'promoguard-report-export' )?.addEventListener( 'click', exportActivity );
+	byId( 'promoguard-analytics-campaign-previous' )?.addEventListener( 'click', () => { state.campaigns.page -= 1; loadSection( 'campaigns', true ); } );
+	byId( 'promoguard-analytics-campaign-next' )?.addEventListener( 'click', () => { state.campaigns.page += 1; loadSection( 'campaigns', true ); } );
+	byId( 'promoguard-report-customer-previous' )?.addEventListener( 'click', () => { state.customers.page -= 1; loadSection( 'customers', true ); } );
+	byId( 'promoguard-report-customer-next' )?.addEventListener( 'click', () => { state.customers.page += 1; loadSection( 'customers', true ); } );
+	root.addEventListener( 'promoguard:view-change', ( event ) => {
+		if ( 'analytics' === event.detail?.view ) loadSection( state.activeTab );
+	} );
+	if ( [ 'analytics', 'dashboard', 'usages', 'decisions' ].includes( window.location.hash.slice( 1 ) ) ) loadSection( 'overview' );
+}() );
+
+/** PromoGuard customer promotion administration. */
+( function () {
+	'use strict';
+
+	const config = window.PromoGuardAdmin;
+	const root = config ? document.getElementById( config.rootId ) : null;
+	const view = document.getElementById( 'promoguard-view-customers' );
+	if ( ! root || ! view || ! window.wp?.i18n ) {
+		return;
+	}
+
+	const { __, sprintf } = window.wp.i18n;
+	const byId = ( id ) => document.getElementById( id );
+	const state = { loaded: false, loading: false, page: 1, pages: 1, perPage: 20, search: '', userId: null };
+
+	function buildRequestUrl( path ) {
+		const url = new URL( config.restUrl, window.location.origin );
+		const [ routePath, query = '' ] = path.split( '?' );
+		const restRoute = url.searchParams.get( 'rest_route' );
+		if ( null !== restRoute ) {
+			url.searchParams.set( 'rest_route', `${ restRoute.replace( /\/$/, '' ) }${ routePath }` );
+		} else {
+			url.pathname = `${ url.pathname.replace( /\/$/, '' ) }${ routePath }`;
+		}
+		new URLSearchParams( query ).forEach( ( value, key ) => url.searchParams.set( key, value ) );
+		return url.toString();
+	}
+
+	async function request( path, options = {} ) {
+		const response = await window.fetch( buildRequestUrl( path ), {
+			...options,
+			credentials: 'same-origin',
+			headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce, ...options.headers },
+		} );
+		const data = await response.json();
+		if ( ! response.ok ) {
+			throw new Error( data?.message || __( 'PromoGuard could not complete the request.', 'promoguard-for-woocommerce' ) );
+		}
+		return data;
+	}
+
+	function createCell( label, text = '', className = '' ) {
+		const cell = document.createElement( 'td' );
+		cell.dataset.label = label;
+		cell.className = className;
+		cell.textContent = text;
+		return cell;
+	}
+
+	function formatMoney( amount, currency ) {
+		try {
+			return new Intl.NumberFormat( undefined, { style: 'currency', currency, currencyDisplay: 'code' } ).format( Number( amount ) );
+		} catch ( error ) {
+			return `${ currency } ${ amount }`;
+		}
+	}
+
+	function formatDate( value ) {
+		return value ? new Intl.DateTimeFormat( undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' } ).format( new Date( value.replace( ' ', 'T' ).replace( /Z?$/, 'Z' ) ) ) : '—';
+	}
+
+	function moneyLines( values, amountKey = 'balance' ) {
+		if ( ! values?.length ) {
+			return __( 'None', 'promoguard-for-woocommerce' );
+		}
+		return values.map( ( item ) => formatMoney( item[ amountKey ], item.currency ) ).join( ', ' );
+	}
+
+	function accessLabel( controls ) {
+		if ( controls.store_credit_blocked && controls.campaigns_blocked ) {
+			return __( 'All promotions suspended', 'promoguard-for-woocommerce' );
+		}
+		if ( controls.store_credit_blocked ) {
+			return __( 'Store credit suspended', 'promoguard-for-woocommerce' );
+		}
+		if ( controls.campaigns_blocked ) {
+			return __( 'Campaign coupons suspended', 'promoguard-for-woocommerce' );
+		}
+		return __( 'Active', 'promoguard-for-woocommerce' );
+	}
+
+	function renderCustomers( data ) {
+		const fragment = document.createDocumentFragment();
+		data.items.forEach( ( customer ) => {
+			const row = document.createElement( 'tr' );
+			const identity = createCell( __( 'Customer', 'promoguard-for-woocommerce' ), '', 'promoguard-admin__identity' );
+			const name = document.createElement( 'strong' );
+			const email = document.createElement( 'code' );
+			name.textContent = customer.display_name || sprintf( __( 'Customer #%d', 'promoguard-for-woocommerce' ), customer.user_id );
+			email.textContent = `${ customer.email } · #${ customer.user_id }`;
+			identity.append( name, email );
+			const usage = customer.campaign_usage;
+			const spend = customer.spend_reward;
+			const action = createCell( __( 'Actions', 'promoguard-for-woocommerce' ) );
+			const button = document.createElement( 'button' );
+			button.className = 'button button-small';
+			button.type = 'button';
+			button.dataset.customerId = String( customer.user_id );
+			button.textContent = __( 'View and manage', 'promoguard-for-woocommerce' );
+			action.append( button );
+			row.append(
+				identity,
+				createCell( __( 'Store credit', 'promoguard-for-woocommerce' ), moneyLines( customer.credit ), 'promoguard-admin__number' ),
+				createCell( __( 'Campaign usage', 'promoguard-for-woocommerce' ), sprintf( __( '%1$d redemptions · %2$d coupons', 'promoguard-for-woocommerce' ), usage.redemptions, usage.coupons ) ),
+				createCell( __( 'Spend reward', 'promoguard-for-woocommerce' ), spend.currency ? sprintf( __( '%1$s qualifying · %2$d earned · %3$s pending', 'promoguard-for-woocommerce' ), formatMoney( spend.qualifying_spend, spend.currency ), spend.earned, formatMoney( spend.pending_recovery, spend.currency ) ) : __( 'No active progress', 'promoguard-for-woocommerce' ) ),
+				createCell( __( 'Access', 'promoguard-for-woocommerce' ), accessLabel( customer.controls ) ),
+				action
+			);
+			fragment.append( row );
+		} );
+		byId( 'promoguard-customer-rows' ).replaceChildren( fragment );
+		state.pages = Math.max( 1, Math.ceil( data.total / data.per_page ) );
+		state.page = data.page;
+		byId( 'promoguard-customer-status' ).textContent = data.total ? sprintf( __( '%d customers found.', 'promoguard-for-woocommerce' ), data.total ) : __( 'No matching customers found.', 'promoguard-for-woocommerce' );
+		byId( 'promoguard-customer-page-status' ).textContent = sprintf( __( 'Page %1$d of %2$d', 'promoguard-for-woocommerce' ), state.page, state.pages );
+		updatePagination();
+	}
+
+	function updatePagination() {
+		byId( 'promoguard-customer-previous' ).disabled = state.loading || state.page <= 1;
+		byId( 'promoguard-customer-next' ).disabled = state.loading || state.page >= state.pages;
+	}
+
+	async function loadCustomers( force = false ) {
 		if ( state.loading || ( state.loaded && ! force ) ) {
 			return;
 		}
-		const status = byId( 'promoguard-analytics-status' );
-		const metrics = byId( 'promoguard-analytics-metrics' );
-		const tables = [
-			byId( 'promoguard-analytics-currency-table' ),
-			byId( 'promoguard-analytics-denial-table' ),
-			byId( 'promoguard-analytics-campaign-table' ),
-		];
 		state.loading = true;
-		state.campaigns.loading = true;
-		metrics.setAttribute( 'aria-busy', 'true' );
-		tables.forEach( ( table ) => table.setAttribute( 'aria-busy', 'true' ) );
-		status.textContent = __( 'Loading analytics...', 'promoguard-for-woocommerce' );
-		byId( 'promoguard-analytics-campaign-status' ).textContent = __( 'Loading campaign performance...', 'promoguard-for-woocommerce' );
-		updateCampaignPagination();
+		byId( 'promoguard-customer-table' ).setAttribute( 'aria-busy', 'true' );
+		byId( 'promoguard-customer-status' ).textContent = __( 'Loading customers…', 'promoguard-for-woocommerce' );
+		updatePagination();
+		const query = new URLSearchParams( { page: String( state.page ), per_page: String( state.perPage ) } );
+		if ( state.search ) query.set( 'search', state.search );
 		try {
-			const [ summary, campaigns ] = await Promise.all( [
-				request( summaryPath() ),
-				request( campaignPath() ),
-			] );
-			renderSummary( summary );
-			renderCampaigns( campaigns );
+			renderCustomers( await request( `/administration/customers?${ query.toString() }` ) );
 			state.loaded = true;
-			status.textContent = sprintf(
-				__( '%1$d redemptions across %2$d unique orders.', 'promoguard-for-woocommerce' ),
-				summary.totals.redemptions,
-				summary.totals.global_orders
-			);
 		} catch ( error ) {
-			status.textContent = error.message;
-			byId( 'promoguard-analytics-campaign-status' ).textContent = error.message;
+			byId( 'promoguard-customer-status' ).textContent = error.message;
 		} finally {
 			state.loading = false;
-			state.campaigns.loading = false;
-			metrics.setAttribute( 'aria-busy', 'false' );
-			tables.forEach( ( table ) => table.setAttribute( 'aria-busy', 'false' ) );
-			updateCampaignPagination();
+			byId( 'promoguard-customer-table' ).setAttribute( 'aria-busy', 'false' );
+			updatePagination();
 		}
 	}
 
-	function reloadFromFirstPage() {
-		state.loaded = false;
-		state.campaigns.page = 1;
-		load( true );
+	function renderRows( bodyId, rows, columns ) {
+		const body = byId( bodyId );
+		const fragment = document.createDocumentFragment();
+		if ( ! rows.length ) {
+			const row = document.createElement( 'tr' );
+			const cell = createCell( '', __( 'No records.', 'promoguard-for-woocommerce' ) );
+			cell.colSpan = columns.length;
+			row.append( cell );
+			fragment.append( row );
+		} else {
+			rows.forEach( ( item ) => {
+				const row = document.createElement( 'tr' );
+				columns.forEach( ( column ) => row.append( createCell( column.label, column.value( item ) ) ) );
+				fragment.append( row );
+			} );
+		}
+		body.replaceChildren( fragment );
 	}
 
-	const form = byId( 'promoguard-analytics-filters' );
-	form?.addEventListener( 'submit', ( event ) => {
+	function renderDetail( data ) {
+		state.userId = data.user.user_id;
+		byId( 'promoguard-customer-detail-title' ).textContent = data.user.display_name || sprintf( __( 'Customer #%d', 'promoguard-for-woocommerce' ), data.user.user_id );
+		byId( 'promoguard-customer-detail-summary' ).textContent = `${ data.user.email } · ${ sprintf( __( 'WordPress user #%d', 'promoguard-for-woocommerce' ), data.user.user_id ) }`;
+		const balances = data.balances.map( ( balance ) => {
+			const card = document.createElement( 'article' );
+			const label = document.createElement( 'span' );
+			const amount = document.createElement( 'strong' );
+			label.textContent = sprintf( __( '%s available', 'promoguard-for-woocommerce' ), balance.currency );
+			amount.textContent = formatMoney( balance.available, balance.currency );
+			card.append( label, amount );
+			return card;
+		} );
+		if ( ! balances.length ) {
+			const empty = document.createElement( 'p' );
+			empty.textContent = __( 'No store-credit account has been created for this customer.', 'promoguard-for-woocommerce' );
+			balances.push( empty );
+		}
+		byId( 'promoguard-customer-balances' ).replaceChildren( ...balances );
+		const progress = data.spend_reward.current || data.spend_reward.history.find( ( item ) => Number( item.pending_recovery ) > 0 ) || data.spend_reward.history[ 0 ];
+		const spendCard = document.createElement( 'article' );
+		const spendLabel = document.createElement( 'span' );
+		const spendAmount = document.createElement( 'strong' );
+		spendLabel.textContent = progress ? sprintf( __( 'Spend reward · rule v%d', 'promoguard-for-woocommerce' ), progress.version ) : __( 'Spend reward', 'promoguard-for-woocommerce' );
+		spendAmount.textContent = progress ? sprintf( __( '%1$s qualifying · %2$s remaining · %3$d earned · %4$s pending recovery', 'promoguard-for-woocommerce' ), formatMoney( progress.qualifying_spend, progress.currency ), formatMoney( progress.remaining_amount, progress.currency ), Number( progress.awarded_count ), formatMoney( progress.pending_recovery, progress.currency ) ) : __( 'No progress yet', 'promoguard-for-woocommerce' );
+		spendCard.append( spendLabel, spendAmount );
+		byId( 'promoguard-customer-spend-reward' ).replaceChildren( spendCard );
+
+		const creditControl = byId( 'promoguard-control-credit' );
+		if ( creditControl ) {
+			creditControl.checked = data.controls.store_credit_blocked;
+			byId( 'promoguard-control-campaigns' ).checked = data.controls.campaigns_blocked;
+			byId( 'promoguard-control-reason' ).value = data.controls.reason || '';
+		}
+
+		renderRows( 'promoguard-customer-usage-rows', data.usages, [
+			{ label: __( 'Campaign', 'promoguard-for-woocommerce' ), value: ( item ) => `${ item.campaign_name } (#${ item.campaign_id })` },
+			{ label: __( 'Coupon', 'promoguard-for-woocommerce' ), value: ( item ) => item.coupon_code || '—' },
+			{ label: __( 'Order', 'promoguard-for-woocommerce' ), value: ( item ) => `#${ item.order_id }` },
+			{ label: __( 'Status', 'promoguard-for-woocommerce' ), value: ( item ) => item.status },
+			{ label: __( 'Discount', 'promoguard-for-woocommerce' ), value: ( item ) => formatMoney( item.discount_amount, item.currency ) },
+			{ label: __( 'Recorded', 'promoguard-for-woocommerce' ), value: ( item ) => formatDate( item.created_at_gmt ) },
+		] );
+		renderRows( 'promoguard-customer-ledger-rows', data.ledger, [
+			{ label: __( 'Type', 'promoguard-for-woocommerce' ), value: ( item ) => item.type },
+			{ label: __( 'Amount', 'promoguard-for-woocommerce' ), value: ( item ) => formatMoney( item.amount, item.currency ) },
+			{ label: __( 'Balance', 'promoguard-for-woocommerce' ), value: ( item ) => formatMoney( item.balance, item.currency ) },
+			{ label: __( 'Reference', 'promoguard-for-woocommerce' ), value: ( item ) => item.reference },
+			{ label: __( 'Description', 'promoguard-for-woocommerce' ), value: ( item ) => item.description || '—' },
+			{ label: __( 'Recorded', 'promoguard-for-woocommerce' ), value: ( item ) => formatDate( item.created_at_gmt ) },
+		] );
+		renderRows( 'promoguard-customer-actions-rows', data.actions, [
+			{ label: __( 'Action', 'promoguard-for-woocommerce' ), value: ( item ) => item.action },
+			{ label: __( 'Staff user', 'promoguard-for-woocommerce' ), value: ( item ) => `#${ item.actor_user_id }` },
+			{ label: __( 'Subject', 'promoguard-for-woocommerce' ), value: ( item ) => item.subject_type },
+			{ label: __( 'Amount', 'promoguard-for-woocommerce' ), value: ( item ) => item.amount && item.currency ? formatMoney( item.amount, item.currency ) : '—' },
+			{ label: __( 'Reason', 'promoguard-for-woocommerce' ), value: ( item ) => item.reason || '—' },
+			{ label: __( 'Recorded', 'promoguard-for-woocommerce' ), value: ( item ) => formatDate( item.created_at_gmt ) },
+		] );
+		byId( 'promoguard-customer-detail' ).hidden = false;
+		byId( 'promoguard-customer-detail' ).scrollIntoView( { block: 'start' } );
+	}
+
+	async function loadCustomer( userId ) {
+		byId( 'promoguard-customer-status' ).textContent = __( 'Loading customer promotion profile…', 'promoguard-for-woocommerce' );
+		try {
+			renderDetail( await request( `/administration/customers/${ userId }` ) );
+			byId( 'promoguard-customer-status' ).textContent = __( 'Customer promotion profile loaded.', 'promoguard-for-woocommerce' );
+		} catch ( error ) {
+			byId( 'promoguard-customer-status' ).textContent = error.message;
+		}
+	}
+
+	function showNotice( message, type = 'success' ) {
+		const notice = byId( 'promoguard-customer-notice' );
+		notice.className = `notice inline notice-${ type }`;
+		notice.replaceChildren( Object.assign( document.createElement( 'p' ), { textContent: message } ) );
+		notice.hidden = false;
+	}
+
+	view.addEventListener( 'click', ( event ) => {
+		const trigger = event.target instanceof Element ? event.target.closest( '[data-customer-id]' ) : null;
+		if ( trigger ) loadCustomer( Number( trigger.dataset.customerId ) );
+	} );
+	byId( 'promoguard-customer-detail-close' ).addEventListener( 'click', () => {
+		state.userId = null;
+		byId( 'promoguard-customer-detail' ).hidden = true;
+	} );
+	byId( 'promoguard-customer-search-form' ).addEventListener( 'submit', ( event ) => {
 		event.preventDefault();
-		reloadFromFirstPage();
+		state.search = byId( 'promoguard-customer-search' ).value.trim();
+		state.page = 1;
+		state.loaded = false;
+		loadCustomers( true );
 	} );
-	form?.addEventListener( 'reset', () => window.setTimeout( reloadFromFirstPage, 0 ) );
-	byId( 'promoguard-analytics-refresh' )?.addEventListener( 'click', reloadFromFirstPage );
-	byId( 'promoguard-analytics-campaign-previous' )?.addEventListener( 'click', () => {
-		if ( ! state.campaigns.loading && state.campaigns.page > 1 ) {
-			state.campaigns.page -= 1;
-			loadCampaignPage();
+	byId( 'promoguard-customer-search-form' ).addEventListener( 'reset', () => window.setTimeout( () => {
+		state.search = '';
+		state.page = 1;
+		state.loaded = false;
+		loadCustomers( true );
+	}, 0 ) );
+	byId( 'promoguard-customer-previous' ).addEventListener( 'click', () => { if ( state.page > 1 ) { state.page -= 1; state.loaded = false; loadCustomers( true ); } } );
+	byId( 'promoguard-customer-next' ).addEventListener( 'click', () => { if ( state.page < state.pages ) { state.page += 1; state.loaded = false; loadCustomers( true ); } } );
+
+	byId( 'promoguard-credit-adjustment-form' )?.addEventListener( 'submit', async ( event ) => {
+		event.preventDefault();
+		if ( ! state.userId || ! event.currentTarget.reportValidity() ) return;
+		const form = new window.FormData( event.currentTarget );
+		const action = String( form.get( 'action' ) );
+		const message = 'withdraw' === action ? __( 'Withdraw this amount? The action will be recorded permanently.', 'promoguard-for-woocommerce' ) : __( 'Add this store credit? The action will be recorded permanently.', 'promoguard-for-woocommerce' );
+		if ( ! window.confirm( message ) ) return;
+		const adjustmentForm = event.currentTarget;
+		const submit = adjustmentForm.querySelector( '[type="submit"]' );
+		const currency = byId( 'promoguard-credit-currency' ).value;
+		submit.disabled = true;
+		try {
+			await request( `/administration/customers/${ state.userId }/credit-adjustments`, { method: 'POST', body: JSON.stringify( Object.fromEntries( form ) ) } );
+			adjustmentForm.reset();
+			byId( 'promoguard-credit-currency' ).value = currency;
+			showNotice( __( 'Store-credit adjustment recorded.', 'promoguard-for-woocommerce' ) );
+			await loadCustomer( state.userId );
+			state.loaded = false;
+		} catch ( error ) {
+			showNotice( error.message, 'error' );
+		} finally {
+			submit.disabled = false;
 		}
 	} );
-	byId( 'promoguard-analytics-campaign-next' )?.addEventListener( 'click', () => {
-		if ( ! state.campaigns.loading && state.campaigns.page < state.campaigns.pages ) {
-			state.campaigns.page += 1;
-			loadCampaignPage();
+
+	byId( 'promoguard-customer-controls-form' )?.addEventListener( 'submit', async ( event ) => {
+		event.preventDefault();
+		if ( ! state.userId ) return;
+		const payload = {
+			store_credit_blocked: byId( 'promoguard-control-credit' ).checked,
+			campaigns_blocked: byId( 'promoguard-control-campaigns' ).checked,
+			reason: byId( 'promoguard-control-reason' ).value.trim(),
+		};
+		if ( ( payload.store_credit_blocked || payload.campaigns_blocked ) && ! window.confirm( __( 'Suspend the selected promotion access for this customer?', 'promoguard-for-woocommerce' ) ) ) return;
+		const submit = event.currentTarget.querySelector( '[type="submit"]' );
+		submit.disabled = true;
+		try {
+			await request( `/administration/customers/${ state.userId }/controls`, { method: 'POST', body: JSON.stringify( payload ) } );
+			showNotice( __( 'Customer access controls saved.', 'promoguard-for-woocommerce' ) );
+			await loadCustomer( state.userId );
+			state.loaded = false;
+		} catch ( error ) {
+			showNotice( error.message, 'error' );
+		} finally {
+			submit.disabled = false;
 		}
 	} );
+
+	byId( 'promoguard-spend-recovery-form' )?.addEventListener( 'submit', async ( event ) => {
+		event.preventDefault();
+		if ( ! state.userId || ! event.currentTarget.reportValidity() ) return;
+		const form = new window.FormData( event.currentTarget );
+		const payload = Object.fromEntries( form );
+		if ( ! window.confirm( 'waive' === payload.action ? __( 'Permanently waive this pending recovery?', 'promoguard-for-woocommerce' ) : __( 'Recover as much outstanding credit as is currently available?', 'promoguard-for-woocommerce' ) ) ) return;
+		const submit = event.currentTarget.querySelector( '[type="submit"]' );
+		submit.disabled = true;
+		try {
+			await request( `/administration/customers/${ state.userId }/spend-reward`, { method: 'POST', body: JSON.stringify( payload ) } );
+			event.currentTarget.reset();
+			showNotice( __( 'Spend-reward recovery action recorded.', 'promoguard-for-woocommerce' ) );
+			await loadCustomer( state.userId );
+			state.loaded = false;
+		} catch ( error ) {
+			showNotice( error.message, 'error' );
+		} finally {
+			submit.disabled = false;
+		}
+	} );
+
 	root.addEventListener( 'promoguard:view-change', ( event ) => {
-		if ( 'analytics' === event.detail?.view ) {
-			load();
-		}
+		if ( 'customers' === event.detail?.view ) loadCustomers();
 	} );
-	if ( 'analytics' === window.location.hash.slice( 1 ) ) {
-		load();
-	}
+	if ( 'customers' === window.location.hash.slice( 1 ) ) loadCustomers();
 }() );
+
 /** PromoGuard settings and historical-indexing controls. */
 ( function () {
 	'use strict';
@@ -1324,7 +1912,15 @@
 		}
 
 		const response = await window.fetch( buildRequestUrl( path ), options );
-		const data = await response.json();
+		const responseBody = await response.text();
+		let data = null;
+		if ( responseBody.trim() ) {
+			try {
+				data = JSON.parse( responseBody );
+			} catch ( error ) {
+				throw new Error( __( 'PromoGuard received an invalid response from WordPress. Check the PHP error log and try again.', 'promoguard-for-woocommerce' ) );
+			}
+		}
 		if ( ! response.ok ) {
 			throw new Error( data?.message || __( 'PromoGuard could not complete the request.', 'promoguard-for-woocommerce' ) );
 		}
@@ -1369,6 +1965,22 @@
 		byId( 'promoguard-customer-bonus-amount' ).value = settings.signup_bonus.customer_amount;
 		byId( 'promoguard-vendor-bonus-event' ).value = settings.signup_bonus.vendor_event;
 		byId( 'promoguard-vendor-bonus-amount' ).value = settings.signup_bonus.vendor_amount;
+		byId( 'promoguard-spend-reward-enabled' ).checked = settings.spend_reward.enabled;
+		byId( 'promoguard-spend-minimum' ).value = settings.spend_reward.minimum_spend;
+		byId( 'promoguard-spend-reward-amount' ).value = settings.spend_reward.reward_amount;
+		byId( 'promoguard-spend-mode' ).value = settings.spend_reward.qualification_mode;
+		byId( 'promoguard-spend-cycle' ).value = settings.spend_reward.reward_cycle;
+		byId( 'promoguard-spend-change-reason' ).value = '';
+		byId( 'promoguard-spend-reward-version' ).textContent = settings.spend_reward.version
+			? sprintf( __( 'Current rule: version %1$d · %2$s', 'promoguard-for-woocommerce' ), settings.spend_reward.version, settings.spend_reward.currency )
+			: sprintf( __( 'No rule has been created · %s', 'promoguard-for-woocommerce' ), settings.spend_reward.currency );
+		settingsForm.dataset.spendReward = JSON.stringify( {
+			enabled: settings.spend_reward.enabled,
+			minimum_spend: settings.spend_reward.minimum_spend,
+			reward_amount: settings.spend_reward.reward_amount,
+			qualification_mode: settings.spend_reward.qualification_mode,
+			reward_cycle: settings.spend_reward.reward_cycle,
+		} );
 		const storageStatus = byId( 'promoguard-storage-status' );
 		storageStatus.className = 'promoguard-status';
 		if ( true === settings.storage_engine_supported ) {
@@ -1534,7 +2146,19 @@
 		save.disabled = true;
 		status.textContent = __( 'Saving settings…', 'promoguard-for-woocommerce' );
 		try {
-			const settings = await request( '/administration/settings', 'PATCH', {
+			const spendReward = {
+				enabled: byId( 'promoguard-spend-reward-enabled' ).checked,
+				minimum_spend: byId( 'promoguard-spend-minimum' ).value,
+				reward_amount: byId( 'promoguard-spend-reward-amount' ).value,
+				qualification_mode: byId( 'promoguard-spend-mode' ).value,
+				reward_cycle: byId( 'promoguard-spend-cycle' ).value,
+			};
+			const spendChanged = settingsForm.dataset.spendReward !== JSON.stringify( spendReward );
+			const changeReason = byId( 'promoguard-spend-change-reason' ).value.trim();
+			if ( spendChanged && ! changeReason ) {
+				throw new Error( __( 'Enter a reason for the spend-reward rule change.', 'promoguard-for-woocommerce' ) );
+			}
+			const payload = {
 				delete_data_on_uninstall: byId( 'promoguard-delete-data' ).checked,
 				store_credit: {
 					redemption_enabled: byId( 'promoguard-credit-redemption-enabled' ).checked,
@@ -1545,7 +2169,11 @@
 					vendor_event: byId( 'promoguard-vendor-bonus-event' ).value,
 					vendor_amount: byId( 'promoguard-vendor-bonus-amount' ).value,
 				},
-			} );
+			};
+			if ( spendChanged ) {
+				payload.spend_reward = { ...spendReward, change_reason: changeReason };
+			}
+			const settings = await request( '/administration/settings', 'PATCH', payload );
 			renderSettings( settings );
 			status.textContent = __( 'Settings saved.', 'promoguard-for-woocommerce' );
 		} catch ( error ) {

@@ -72,6 +72,7 @@ final class StoreCreditOrderLifecycle {
 					)
 				);
 				$order->save();
+				do_action( 'promoguard_analytics_changed' );
 			}
 		} catch ( Throwable $exception ) {
 			do_action( 'promoguard_store_credit_error', $exception, $order->get_id(), 'consume' );
@@ -89,6 +90,7 @@ final class StoreCreditOrderLifecycle {
 				$order->update_meta_data( self::RELEASED_META, 'yes' );
 				$order->add_order_note( __( 'PromoGuard released the pending store-credit reservation.', 'promoguard-for-woocommerce' ) );
 				$order->save();
+				do_action( 'promoguard_analytics_changed' );
 			}
 		} catch ( Throwable $exception ) {
 			do_action( 'promoguard_store_credit_error', $exception, $order->get_id(), 'release' );

@@ -55,6 +55,36 @@ final class AdministrationToolsView {
 					<p class="description"><?php esc_html_e( 'Store-credit redemption is independent of coupon and signup campaigns.', 'promoguard-for-woocommerce' ); ?></p>
 				</fieldset>
 				<fieldset class="promoguard-tools__fieldset">
+					<legend><?php esc_html_e( 'Spend reward', 'promoguard-for-woocommerce' ); ?></legend>
+					<p class="description"><?php esc_html_e( 'Reward registered customers after qualifying merchandise spend. This is independent of the signup bonus.', 'promoguard-for-woocommerce' ); ?></p>
+					<div class="notice notice-warning inline"><p><?php esc_html_e( 'Saving a changed or disabled live rule closes the current version and starts a new version. Incomplete progress never transfers, while refunds remain attached to the original version.', 'promoguard-for-woocommerce' ); ?></p></div>
+					<label class="promoguard-tools__checkbox" for="promoguard-spend-reward-enabled">
+						<input id="promoguard-spend-reward-enabled" type="checkbox">
+						<span><strong><?php esc_html_e( 'Enable spend rewards', 'promoguard-for-woocommerce' ); ?></strong><small id="promoguard-spend-reward-version"></small></span>
+					</label>
+					<div class="promoguard-admin__field">
+						<label for="promoguard-spend-minimum"><?php esc_html_e( 'Minimum qualifying spend', 'promoguard-for-woocommerce' ); ?></label>
+						<input id="promoguard-spend-minimum" type="number" min="0.00000001" step="any" required>
+					</div>
+					<div class="promoguard-admin__field">
+						<label for="promoguard-spend-reward-amount"><?php esc_html_e( 'Store-credit reward', 'promoguard-for-woocommerce' ); ?></label>
+						<input id="promoguard-spend-reward-amount" type="number" min="0.00000001" step="any" required>
+					</div>
+					<div class="promoguard-admin__field">
+						<label for="promoguard-spend-mode"><?php esc_html_e( 'Qualification', 'promoguard-for-woocommerce' ); ?></label>
+						<select id="promoguard-spend-mode"><option value="cumulative"><?php esc_html_e( 'Cumulative spend', 'promoguard-for-woocommerce' ); ?></option><option value="single_order"><?php esc_html_e( 'Single qualifying order', 'promoguard-for-woocommerce' ); ?></option></select>
+					</div>
+					<div class="promoguard-admin__field">
+						<label for="promoguard-spend-cycle"><?php esc_html_e( 'Reward cycle', 'promoguard-for-woocommerce' ); ?></label>
+						<select id="promoguard-spend-cycle"><option value="one_time"><?php esc_html_e( 'One time', 'promoguard-for-woocommerce' ); ?></option><option value="repeating"><?php esc_html_e( 'Repeating', 'promoguard-for-woocommerce' ); ?></option></select>
+					</div>
+					<div class="promoguard-admin__field">
+						<label for="promoguard-spend-change-reason"><?php esc_html_e( 'Reason for this rule change', 'promoguard-for-woocommerce' ); ?></label>
+						<textarea id="promoguard-spend-change-reason" maxlength="255" required></textarea>
+						<p class="description"><?php esc_html_e( 'Required. The reason is permanently attached to the new rule version.', 'promoguard-for-woocommerce' ); ?></p>
+					</div>
+				</fieldset>
+				<fieldset class="promoguard-tools__fieldset">
 					<legend><?php esc_html_e( 'Signup bonus', 'promoguard-for-woocommerce' ); ?></legend>
 					<p class="description"><?php esc_html_e( 'These standalone store-credit rules do not use or modify coupon campaigns. Amounts use the current WooCommerce store currency.', 'promoguard-for-woocommerce' ); ?></p>
 					<div class="promoguard-admin__field">

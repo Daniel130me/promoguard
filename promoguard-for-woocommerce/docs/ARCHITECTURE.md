@@ -34,7 +34,7 @@ PromoGuard-owned tables and must always be prepared.
 
 ## Schema and lifecycle foundations
 
-Phase 1 introduces seven PromoGuard-owned tables for campaigns, promotion
+PromoGuard owns a centrally registered, site-prefixed table set for campaigns, promotion
 assignments, customer identities, campaign state, usage, and decision records.
 Table naming is centralized, the schema is applied through `dbDelta`, and the
 stored schema version makes future migrations incremental and administrator-only.
@@ -155,7 +155,7 @@ and appends its ledger snapshot. Indexed balance and history access avoids
 scanning WordPress users, orders, coupons, or coupon campaigns.
 ## Performance baseline
 
-Installation uses one bounded metadata query for seven known tables. Identity
+Installation uses one bounded metadata query for the tables registered by `TableNames::all()`. Identity
 resolution uses unique user and type/hash indexes inside a short transaction.
 Eligibility short-circuits status, login, and identity failures before making at
 most one lookup through the unique campaign/customer state index. It never scans

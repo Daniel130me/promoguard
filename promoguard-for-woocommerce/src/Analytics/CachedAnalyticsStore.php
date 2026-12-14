@@ -47,16 +47,9 @@ final class CachedAnalyticsStore implements AnalyticsStore {
 
 	/** Advance the bounded cache namespace after report-affecting mutations. */
 	public static function invalidate(): void {
-		static $invalidated = false;
-
-		if ( $invalidated ) {
-			return;
-		}
 
 		update_option( Options::ANALYTICS_CACHE_VERSION, self::version() + 1, false );
-		$invalidated = true;
 	}
-
 	/**
 	 * Build a deterministic key without storing filter payloads in option names.
 	 *

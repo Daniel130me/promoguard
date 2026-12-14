@@ -11,7 +11,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use PromoGuard\SignupBonus\SignupBonusRules;
 
-/** Covers defaults, administrator overrides, and closed rule validation. */
+/** Covers defaults, manager overrides, and closed rule validation. */
 final class SignupBonusRulesTest extends TestCase {
 	/** Customers default to registration while vendors default to approval. */
 	public function test_defaults_match_customer_and_vendor_lifecycle_requirements(): void {
@@ -22,7 +22,7 @@ final class SignupBonusRulesTest extends TestCase {
 		self::assertSame( '10', $rules->amount_for( SignupBonusRules::AUDIENCE_VENDOR, SignupBonusRules::EVENT_APPROVAL ) );
 	}
 
-	/** Administrators can change timing, amounts, or disable an audience. */
+	/** Authorized managers can change timing, amounts, or disable an audience. */
 	public function test_rules_are_administrator_configurable(): void {
 		$rules = SignupBonusRules::from_array(
 			array(

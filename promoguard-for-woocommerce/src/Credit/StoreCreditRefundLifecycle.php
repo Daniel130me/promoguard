@@ -70,6 +70,7 @@ final class StoreCreditRefundLifecycle {
 					$refund_id
 				)
 			);
+			do_action( 'promoguard_analytics_changed' );
 		} catch ( Throwable $exception ) {
 			do_action( 'promoguard_store_credit_error', $exception, $order_id, 'restore' );
 		}

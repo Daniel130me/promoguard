@@ -48,6 +48,14 @@ final class CreditAmountTest extends TestCase {
 		self::assertGreaterThan( 0, CreditAmount::compare( '100000000000000000', '99999999999999999.99999999' ) );
 	}
 
+	/** Whole interval division remains exact across decimal scales. */
+	public function test_exact_whole_quotients(): void {
+		self::assertSame( 3, CreditAmount::quotient( '30', '10' ) );
+		self::assertSame( 2, CreditAmount::quotient( '29.99999999', '10' ) );
+		self::assertSame( 125, CreditAmount::quotient( '1.25', '0.01' ) );
+		self::assertSame( 0, CreditAmount::quotient( '9.99', '10' ) );
+	}
+
 	/** Subtraction refuses to create a negative payable balance. */
 	public function test_subtraction_rejects_negative_results(): void {
 		$this->expectException( InvalidArgumentException::class );

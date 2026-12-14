@@ -21,7 +21,7 @@ final class Installer {
 
 		( new Migrator() )->migrate();
 
-		Options::record_storage_status( ( new StorageEngineVerifier() )->is_supported() );
+		self::verify_storage();
 	}
 
 	/** Run installation only when the stored plugin or schema version is stale. */
@@ -37,5 +37,17 @@ final class Installer {
 		}
 
 		self::install();
+	}
+
+	/** Re-run the bounded storage check so a repaired site can recover safely. */
+	public static function verify_storage(): void {
+		Options::record_storage_status( ( new StorageEngineVerifier() )->is_supported(), Migrator::CURRENT_VERSION );
+	}
+
+	/** Recheck only an unhealthy installation to avoid an admin query per request. */
+	public static function maybe_verify_storage(): void {
+		if ( ! Options::storage_is_supported( Migrator::CURRENT_VERSION ) ) {
+			self::verify_storage();
+		}
 	}
 }

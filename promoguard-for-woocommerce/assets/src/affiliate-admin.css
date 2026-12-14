@@ -1,0 +1,69 @@
+.promoguard-affiliates .pg-panel {
+	max-width: 1200px;
+	margin: 20px 0;
+	padding: 20px;
+	border: 1px solid #c3c4c7;
+	background: #fff;
+}
+
+.promoguard-affiliates .pg-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(240px, 1fr));
+	gap: 16px;
+}
+
+.promoguard-affiliates label {
+	display: block;
+	margin-bottom: 4px;
+	font-weight: 600;
+}
+
+.promoguard-affiliates textarea {
+	width: 100%;
+}
+
+.promoguard-affiliates .pg-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	align-items: center;
+}
+
+.promoguard-affiliates .pg-actions input[type="text"] {
+	max-width: 220px;
+}
+
+.promoguard-affiliates .pg-badge {
+	display: inline-block;
+	padding: 3px 8px;
+	border-radius: 4px;
+	background: #f0f0f1;
+}
+
+.promoguard-affiliates .pg-help {
+	color: #646970;
+}
+
+.promoguard-affiliates table {
+	margin-top: 12px;
+}
+
+@media (max-width: 782px) {
+	.promoguard-affiliates .pg-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.promoguard-affiliates .wp-list-table thead {
+		display: none;
+	}
+
+	.promoguard-affiliates .wp-list-table tr,
+	.promoguard-affiliates .wp-list-table td {
+		display: block;
+	}
+
+	.promoguard-affiliates .wp-list-table tr {
+		padding: 10px 0;
+		border-bottom: 1px solid #c3c4c7;
+	}
+}

@@ -121,8 +121,8 @@ foreach ( Capabilities::shop_manager() as $capability ) {
 	promoguard_smoke_assert( $shop_manager->has_cap( $capability ), "Shop Manager lacks {$capability}." );
 }
 promoguard_smoke_assert(
-	! $shop_manager->has_cap( Capabilities::MANAGE_SETTINGS ),
-	'Shop Manager must not manage PromoGuard settings.'
+	$shop_manager->has_cap( Capabilities::MANAGE_SETTINGS ),
+	'Shop Manager must manage PromoGuard settings.'
 );
 
 $shop_manager_user_id = wp_insert_user(
@@ -141,9 +141,16 @@ promoguard_smoke_assert( 401 === $unauthorized->get_status() || 403 === $unautho
 foreach (
 	array(
 		'/promoguard/v1/administration/overview',
+		'/promoguard/v1/administration/campaign-options',
+		'/promoguard/v1/administration/customers',
 		'/promoguard/v1/administration/usages',
 		'/promoguard/v1/administration/decisions',
 		'/promoguard/v1/analytics/summary',
+		'/promoguard/v1/reports/summary',
+		'/promoguard/v1/reports/customers',
+		'/promoguard/v1/reports/activity',
+		'/promoguard/v1/reports/data-health',
+		'/promoguard/v1/reports/spend-rewards',
 		'/promoguard/v1/administration/settings',
 		'/promoguard/v1/administration/indexing',
 	) as $administration_route
@@ -164,18 +171,40 @@ promoguard_smoke_expect_status(
 	promoguard_smoke_request( 'GET', '/promoguard/v1/analytics/summary' ),
 	200
 );
+foreach (
+	array(
+		'/promoguard/v1/reports/summary',
+		'/promoguard/v1/reports/customers',
+		'/promoguard/v1/reports/activity',
+		'/promoguard/v1/reports/data-health',
+		'/promoguard/v1/reports/spend-rewards',
+	) as $report_route
+) {
+	promoguard_smoke_expect_status( promoguard_smoke_request( 'GET', $report_route ), 200 );
+}
 promoguard_smoke_expect_status(
 	promoguard_smoke_request( 'GET', '/promoguard/v1/administration/indexing' ),
 	200
 );
-$forbidden_settings = promoguard_smoke_request( 'GET', '/promoguard/v1/administration/settings' );
-promoguard_smoke_assert( 403 === $forbidden_settings->get_status(), 'Shop Manager must not read administrator-only settings.' );
-$forbidden_settings_update = promoguard_smoke_request(
-	'PATCH',
-	'/promoguard/v1/administration/settings',
-	array( 'delete_data_on_uninstall' => true )
+$shop_manager_settings = promoguard_smoke_expect_status(
+	promoguard_smoke_request( 'GET', '/promoguard/v1/administration/settings' ),
+	200
 );
-promoguard_smoke_assert( 403 === $forbidden_settings_update->get_status(), 'Shop Manager must not change privacy settings.' );
+promoguard_smoke_assert( isset( $shop_manager_settings['signup_bonus'] ), 'Shop Manager settings omit signup bonus rules.' );
+promoguard_smoke_assert( isset( $shop_manager_settings['store_credit'] ), 'Shop Manager settings omit store-credit rules.' );
+promoguard_smoke_assert( isset( $shop_manager_settings['spend_reward'] ), 'Shop Manager settings omit spend-reward rules.' );
+promoguard_smoke_expect_status(
+	promoguard_smoke_request(
+		'PATCH',
+		'/promoguard/v1/administration/settings',
+		array(
+			'delete_data_on_uninstall' => false,
+			'signup_bonus'             => $shop_manager_settings['signup_bonus'],
+			'store_credit'             => $shop_manager_settings['store_credit'],
+		)
+	),
+	200
+);
 
 wp_set_current_user( 1 );
 $overview = promoguard_smoke_expect_status(
@@ -215,6 +244,7 @@ $settings = promoguard_smoke_expect_status(
 	200
 );
 promoguard_smoke_assert( array_key_exists( 'storage_engine_supported', $settings ), 'Storage health is absent from settings.' );
+promoguard_smoke_assert( isset( $settings['spend_reward'] ), 'Spend-reward settings are absent.' );
 $hash_key = get_option( Options::HASH_KEY, '' );
 promoguard_smoke_assert(
 	is_string( $hash_key ) && ! str_contains( (string) wp_json_encode( $settings ), $hash_key ),
@@ -224,10 +254,90 @@ promoguard_smoke_expect_status(
 	promoguard_smoke_request(
 		'PATCH',
 		'/promoguard/v1/administration/settings',
-		array( 'delete_data_on_uninstall' => false )
+		array(
+			'delete_data_on_uninstall' => false,
+			'signup_bonus'             => $settings['signup_bonus'],
+			'store_credit'             => $settings['store_credit'],
+		)
 	),
 	200
 );
+
+$managed_customer_email = 'promoguard-managed-' . strtolower( wp_generate_password( 8, false, false ) ) . '@example.test';
+$managed_customer_id    = wp_insert_user(
+	array(
+		'user_login' => 'promoguard_managed_' . strtolower( wp_generate_password( 8, false, false ) ),
+		'user_pass'  => wp_generate_password( 24, true, true ),
+		'user_email' => $managed_customer_email,
+		'role'       => 'customer',
+	)
+);
+promoguard_smoke_assert( is_int( $managed_customer_id ) && $managed_customer_id > 0, 'Managed customer fixture could not be created.' );
+
+wp_set_current_user( $managed_customer_id );
+$customer_denied = promoguard_smoke_request( 'GET', '/promoguard/v1/administration/customers' );
+promoguard_smoke_assert( 403 === $customer_denied->get_status(), 'Customers must not access customer promotion administration.' );
+
+wp_set_current_user( 1 );
+$customer_page = promoguard_smoke_expect_status(
+	promoguard_smoke_request(
+		'GET',
+		'/promoguard/v1/administration/customers',
+		array( 'search' => $managed_customer_email )
+	),
+	200
+);
+promoguard_smoke_assert( 1 === $customer_page['total'], 'Customer promotion search did not return the exact fixture.' );
+
+$adjustment_body = array(
+	'action'    => 'grant',
+	'amount'    => '17',
+	'currency'  => 'GBP',
+	'reference' => 'runtime-' . strtolower( wp_generate_password( 8, false, false ) ),
+	'reason'    => 'Disposable customer administration test.',
+);
+$adjustment      = promoguard_smoke_expect_status(
+	promoguard_smoke_request(
+		'POST',
+		sprintf( '/promoguard/v1/administration/customers/%d/credit-adjustments', $managed_customer_id ),
+		$adjustment_body
+	),
+	201
+);
+promoguard_smoke_assert( true === $adjustment['created'] && '17' === $adjustment['balance'], 'Customer credit grant was not recorded.' );
+$adjustment_retry = promoguard_smoke_expect_status(
+	promoguard_smoke_request(
+		'POST',
+		sprintf( '/promoguard/v1/administration/customers/%d/credit-adjustments', $managed_customer_id ),
+		$adjustment_body
+	),
+	200
+);
+promoguard_smoke_assert( false === $adjustment_retry['created'] && '17' === $adjustment_retry['balance'], 'Customer credit retry was not idempotent.' );
+
+promoguard_smoke_expect_status(
+	promoguard_smoke_request(
+		'POST',
+		sprintf( '/promoguard/v1/administration/customers/%d/controls', $managed_customer_id ),
+		array(
+			'store_credit_blocked' => true,
+			'campaigns_blocked'    => true,
+			'reason'               => 'Disposable customer suspension test.',
+		)
+	),
+	200
+);
+$customer_detail = promoguard_smoke_expect_status(
+	promoguard_smoke_request(
+		'GET',
+		sprintf( '/promoguard/v1/administration/customers/%d', $managed_customer_id )
+	),
+	200
+);
+promoguard_smoke_assert( true === $customer_detail['controls']['store_credit_blocked'], 'Store-credit suspension was not persisted.' );
+promoguard_smoke_assert( true === $customer_detail['controls']['campaigns_blocked'], 'Campaign suspension was not persisted.' );
+promoguard_smoke_assert( count( $customer_detail['actions'] ) >= 2, 'Customer staff audit history is incomplete.' );
+
 promoguard_smoke_expect_status(
 	promoguard_smoke_request(
 		'POST',
@@ -246,6 +356,11 @@ $redacted_controller = new AdministrationController(
 		 */
 		public function overview(): array {
 			throw new RuntimeException( 'SQLSTATE fixture-secret' );
+		}
+
+		/** Return an unused campaign option fixture. */
+		public function campaign_options(): array {
+			return array();
 		}
 
 		/**
@@ -667,6 +782,41 @@ $invalidated_campaign_analytics = promoguard_smoke_expect_status(
 	200
 );
 promoguard_smoke_assert( 3 === $invalidated_campaign_analytics['items'][0]['redemptions'], 'Campaign analytics invalidation did not expose the new usage.' );
+
+$business_report     = promoguard_smoke_expect_status(
+	promoguard_smoke_request(
+		'GET',
+		'/promoguard/v1/reports/summary',
+		array(
+			'starts_at_gmt' => $period_start->format( DATE_ATOM ),
+			'ends_at_gmt'   => $period_end->format( DATE_ATOM ),
+			'campaign_id'   => $campaign_two['id'],
+		)
+	),
+	200
+);
+$business_currencies = array_column( $business_report['currencies'], null, 'currency' );
+promoguard_smoke_assert( '19.00000000' === $business_currencies['USD']['coupon_cost'], 'Business report gross coupon cost is incorrect.' );
+promoguard_smoke_assert( '7.00000000' === $business_currencies['USD']['coupon_refunded'], 'Business report coupon restoration is incorrect.' );
+promoguard_smoke_assert( '12.00000000' === $business_currencies['USD']['net_coupon_cost'], 'Business report net coupon cost is incorrect.' );
+
+$business_activity    = promoguard_smoke_expect_status(
+	promoguard_smoke_request(
+		'GET',
+		'/promoguard/v1/reports/activity',
+		array(
+			'starts_at_gmt' => $period_start->format( DATE_ATOM ),
+			'ends_at_gmt'   => $period_end->format( DATE_ATOM ),
+			'campaign_id'   => $campaign_two['id'],
+			'limit'         => 50,
+		)
+	),
+	200
+);
+$business_event_types = array_column( $business_activity['items'], 'event_type' );
+promoguard_smoke_assert( in_array( 'coupon_consumed', $business_event_types, true ), 'Audit trail omitted coupon consumption.' );
+promoguard_smoke_assert( in_array( 'coupon_restored', $business_event_types, true ), 'Audit trail omitted coupon restoration.' );
+promoguard_smoke_assert( in_array( 'coupon_denied', $business_event_types, true ), 'Audit trail omitted denied attempts.' );
 
 promoguard_smoke_expect_status(
 	promoguard_smoke_request(

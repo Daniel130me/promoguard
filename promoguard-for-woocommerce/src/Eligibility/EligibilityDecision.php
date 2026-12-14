@@ -24,7 +24,7 @@ final class EligibilityDecision {
 	public const CAMPAIGN_COUPON_ALREADY_APPLIED = 'campaign_coupon_already_applied';
 	public const INVALID_CONFIGURATION           = 'invalid_configuration';
 	public const IDENTITY_CONFLICT               = 'identity_conflict';
-
+	public const CUSTOMER_PROMOTIONS_BLOCKED     = 'customer_promotions_blocked';
 	/**
 	 * Create a validated decision.
 	 *
@@ -79,6 +79,7 @@ final class EligibilityDecision {
 			self::CAMPAIGN_COUPON_ALREADY_APPLIED,
 			self::INVALID_CONFIGURATION,
 			self::IDENTITY_CONFLICT,
+			self::CUSTOMER_PROMOTIONS_BLOCKED,
 		);
 	}
 }

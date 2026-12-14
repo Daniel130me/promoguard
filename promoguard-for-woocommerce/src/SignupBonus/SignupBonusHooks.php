@@ -64,7 +64,7 @@ final class SignupBonusHooks {
 	}
 
 	/**
-	 * Award a vendor immediately only when administrators select registration.
+	 * Award a vendor immediately only when managers select registration.
 	 *
 	 * @param int $user_id WordPress user ID.
 	 */

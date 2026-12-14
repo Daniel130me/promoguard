@@ -16,8 +16,9 @@ use wpdb;
 
 /** Reads bounded dashboard, usage, and decision data from plugin-owned tables. */
 final class AdministrationRepository implements AdministrationStore {
-	private const MAX_PAGE_SIZE = 100;
 
+	private const MAX_PAGE_SIZE        = 100;
+	private const MAX_CAMPAIGN_OPTIONS = 500;
 	/**
 	 * Configure site-scoped table names.
 	 *
@@ -32,6 +33,7 @@ final class AdministrationRepository implements AdministrationStore {
 
 	/** {@inheritDoc} */
 	public function overview(): array {
+
 		global $wpdb;
 
 		$campaign_rows = $this->grouped_counts( $wpdb, $this->tables->campaigns(), 'status' );
@@ -49,6 +51,40 @@ final class AdministrationRepository implements AdministrationStore {
 		);
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @throws RuntimeException When the campaign option query fails.
+	 */
+	public function campaign_options(): array {
+
+		global $wpdb;
+
+		$campaigns = $this->tables->campaigns();
+		$limit     = self::MAX_CAMPAIGN_OPTIONS;
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Table and limit are fixed repository values.
+		$sql = "SELECT id, name, status FROM {$campaigns} ORDER BY name ASC, id ASC LIMIT {$limit}";
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Small bounded option list used by three report filters.
+		$rows = $wpdb->get_results( $sql, ARRAY_A );
+		if ( ! is_array( $rows ) ) {
+			throw new RuntimeException( 'Campaign filter options could not be loaded.' );
+		}
+
+		$options = array();
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) || ! isset( $row['id'], $row['name'], $row['status'] ) ) {
+				continue;
+			}
+			$options[] = array(
+				'id'     => (int) $row['id'],
+				'name'   => (string) $row['name'],
+				'status' => (string) $row['status'],
+			);
+		}
+
+		return $options;
+	}
 	/**
 	 * Return a bounded usage-history page.
 	 *

@@ -1,5 +1,15 @@
 # Store Credit: Installation and Test Guide
 
+## Spend-to-earn rewards
+
+PromoGuard 0.4.0 can grant store credit after a registered customer reaches a configured merchandise-spend threshold. The program is independent of the signup bonus and supports cumulative or single-order qualification with one-time or repeating rewards.
+
+Qualifying spend is product totals plus product tax after coupons, less refunded product value and any net PromoGuard credit used. Shipping and fees never qualify. A rule starts when its immutable version is created; earlier orders are not backfilled. Editing or disabling a live rule closes that version, and incomplete progress does not transfer.
+
+Paid processing and completed orders are evaluated in retryable Action Scheduler jobs. Refunds recalculate the original rule version and reverse excess awards newest-first without taking checkout-reserved credit or making a balance negative.
+
+If a customer already spent part of a reward, PromoGuard withdraws only available credit and records the remainder as `recovery_pending`. New spend rewards pause while a recovery is outstanding. Authorized administrators may recover available funds later or waive the debt with a mandatory audited reason. This is a PromoGuard-specific mechanism because WooCommerce has no native store-credit debt model.
+
 This guide tests PromoGuard store credit independently from coupon campaigns.
 Use a disposable site or a staging copy; refund and order-status tests create
 real WooCommerce records.
@@ -8,7 +18,7 @@ real WooCommerce records.
 
 - WordPress 6.9 or newer
 - WooCommerce 10.8 or newer
-- PHP 8.1 through 8.4
+- PHP 8.1 or newer (tested through PHP 8.4)
 - InnoDB database tables
 - Node.js 20 through 24 and Composer when building from source
 - Dokan only when testing vendor approval awards
@@ -31,7 +41,7 @@ The package command runs the JavaScript checks and asset build, installs the
 production Composer autoloader into the staging tree, and creates:
 
 ```text
-dist/promoguard-for-woocommerce-0.1.0-dev.zip
+dist/promoguard-for-woocommerce-0.3.0.zip
 ```
 
 On macOS or Linux, use `npm` instead of `npm.cmd`.

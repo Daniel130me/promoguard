@@ -1,5 +1,13 @@
 # Administration
 
+## Spend reward
+
+**Settings → Spend reward** creates an immutable rule version in the WooCommerce store currency. A change reason is required whenever the enabled state, threshold, reward, qualification mode, or cycle changes. Saving unrelated settings preserves the active version.
+
+**Customers** shows qualifying spend, remaining spend, earned and reversed rewards, the active rule version, and pending recovery. Authorized staff can recover available credit or waive an outstanding recovery; both actions are append-only and permanently audited.
+
+**Reports → Spend rewards** provides qualifying net spend, issued and reversed rewards, net reward liability, progressing and qualified customers, and pending recovery totals by currency. The Audit trail includes rule changes, order contribution recalculations, reward ledger entries, reversals, recoveries, and waivers.
+
 PromoGuard provides one WordPress-native workspace under **PromoGuard**. The
 available sections follow explicit role capabilities, and every data-heavy view
 loads only when opened.
@@ -8,28 +16,57 @@ loads only when opened.
 
 | Section | Capability | Administrator | Shop Manager |
 |---|---|---:|---:|
-| Dashboard | `view_promoguard_reports` | Yes | Yes |
+| Reports | `view_promoguard_reports` | Yes | Yes |
 | Campaigns | `manage_promoguard` | Yes | Yes |
-| Usage history | `view_promoguard_reports` | Yes | Yes |
-| Decisions | `view_promoguard_reports` | Yes | Yes |
-| Settings | `manage_promoguard_settings` | Yes | No |
+| Customers (read) | `view_promoguard_reports` | Yes | Yes |
+| Customer promotion changes | `manage_promoguard_customer_promotions` | Yes | Yes |
+| Settings | `manage_promoguard_settings` | Yes | Yes |
 | Tools | `run_promoguard_tools` | Yes | Yes |
 
-Custom roles need `manage_promoguard` to enter the workspace. Report, settings,
-and tool access is then controlled independently inside it. REST routes enforce
-the same capability boundaries as the visible controls.
+Custom staff roles need `manage_promoguard` to enter the workspace. Report,
+customer-write, settings, and tool access are controlled independently inside
+it. Customers and vendors receive none of these capabilities. REST routes
+enforce the same capability boundaries as the visible controls.
 
-## Dashboard and history
+## Reports and audit history
 
-The dashboard reports campaign and usage lifecycle counts from PromoGuard-owned
-tables. It does not scan WooCommerce orders. Use **Refresh dashboard** when a
-fresh snapshot is needed.
+Reports are organized into Overview, Store credit, Coupon campaigns, Customer
+activity, and Audit trail. The audit trail combines credit changes, coupon use
+and restoration, staff actions, and denial decisions chronologically. Legacy
+Dashboard, Usage history, and Decisions URL hashes open Reports automatically.
+Internal campaign IDs are shown only as secondary references. Private
+identifier hashes and diagnostic payloads are not returned.
 
-Usage history records reservations, consumption, release, and restoration.
-Filter by exact campaign ID, order ID, or lifecycle status. Decision history
-contains persisted denial explanations and can be filtered by exact campaign
-ID, order ID, or reason code. Both histories are paginated at 20 rows per page,
-and private identifier hashes and diagnostic payloads are not returned.
+## Customer promotion management
+
+Open **Customers** and search by customer name, email, login, or WordPress user
+ID. The list loads one bounded customer page and aggregates balances and usage
+with grouped queries rather than querying once per customer.
+
+The customer profile includes:
+
+- available store credit by currency;
+- campaign and coupon usage linked to WooCommerce orders;
+- the append-only store-credit ledger; and
+- the append-only staff action log.
+
+Authorized staff can add credit, withdraw only the currently available amount,
+and suspend or resume store-credit and PromoGuard campaign-coupon redemption.
+Every change requires a reason. Credit changes also require a unique reference
+such as a support ticket number; repeating the same reference is safe and will
+not change the balance twice.
+
+Ledger and staff-action rows are never edited or deleted. A correction is made
+with a new reversing grant or withdrawal so the history remains explainable.
+Reserved credit cannot be withdrawn because it may still belong to an unpaid
+order.
+
+WooCommerce coupons are not owned by PromoGuard or by a customer. The customer
+profile reports coupons that customer used. Attach or detach coupon definitions
+under **Campaigns**, and edit or delete the native coupon under **Marketing >
+Coupons**. Customer-level campaign suspension prevents that customer from
+redeeming any PromoGuard campaign coupon without mutating WooCommerce coupon
+records.
 
 ## Settings
 
@@ -47,7 +84,7 @@ Signup bonuses are standalone store-credit campaigns. They do not create,
 assign, validate, or mutate WooCommerce coupons and do not share the coupon
 campaign API.
 
-Administrators can configure both audiences under **Settings → Signup bonus**:
+Administrators and Shop Managers can configure both audiences under **Settings → Signup bonus**:
 
 - Customers default to `10` units of the current WooCommerce store currency on
   registration. The customer campaign can be disabled and its amount changed.

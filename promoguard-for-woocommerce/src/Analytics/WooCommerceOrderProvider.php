@@ -42,7 +42,11 @@ final class WooCommerceOrderProvider implements OrderProvider {
 			if ( ! $order instanceof WC_Order ) {
 				continue;
 			}
-			$result[] = new OrderSnapshot( $order->get_currency(), (string) $order->get_total() );
+			$result[] = new OrderSnapshot(
+				$order->get_currency(),
+				(string) $order->get_total(),
+				(string) $order->get_total_refunded()
+			);
 		}
 
 		return $result;

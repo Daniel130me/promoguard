@@ -15,6 +15,7 @@ use WC_Cart;
 use WC_Order_Item_Product;
 use WC_Order;
 use WC_Order_Item_Fee;
+use PromoGuard\Customer\CustomerPromotionPolicy;
 
 /** Provides explicit customer opt-in, safe fee calculation, and order reservation. */
 final class StoreCreditCheckout {
@@ -37,7 +38,8 @@ final class StoreCreditCheckout {
 	public function __construct(
 		private readonly CreditRedemptionStore $credits,
 		private readonly CreditCheckoutCalculator $calculator,
-		private readonly Closure $enabled
+		private readonly Closure $enabled,
+		private readonly ?CustomerPromotionPolicy $customer_policy = null
 	) {}
 
 	/** Build the active WordPress/WooCommerce adapter. */
@@ -45,7 +47,8 @@ final class StoreCreditCheckout {
 		return new self(
 			CreditRedemptionRepository::from_wordpress(),
 			new CreditCheckoutCalculator(),
-			static fn (): bool => StoreCreditSettings::current()->redemption_enabled
+			static fn (): bool => StoreCreditSettings::current()->redemption_enabled,
+			new CustomerPromotionPolicy()
 		);
 	}
 
@@ -222,15 +225,16 @@ final class StoreCreditCheckout {
 	 * @return array{authenticated:bool,enabled:bool,applied:bool,available:string,currency:string}
 	 */
 	public function store_api_data(): array {
-		$authenticated = is_user_logged_in();
-		$currency      = get_woocommerce_currency();
-		$available     = $authenticated && ( $this->enabled )()
+		$authenticated    = is_user_logged_in();
+		$currency         = get_woocommerce_currency();
+		$customer_allowed = $authenticated && ( null === $this->customer_policy || $this->customer_policy->can_redeem_store_credit( get_current_user_id() ) );
+		$available        = $customer_allowed && ( $this->enabled )()
 			? $this->credits->available_balance( get_current_user_id(), $currency )
 			: '0';
 
 		return array(
 			'authenticated' => $authenticated,
-			'enabled'       => ( $this->enabled )(),
+			'enabled'       => ( $this->enabled )() && $customer_allowed,
 			'applied'       => $authenticated && $this->is_applied(),
 			'available'     => $available,
 			'currency'      => $currency,
@@ -293,7 +297,11 @@ final class StoreCreditCheckout {
 			return;
 		}
 		$user_id = $order->get_customer_id();
-		if ( $user_id < 1 || ! ( $this->enabled )() ) {
+		if (
+			$user_id < 1
+			|| ! ( $this->enabled )()
+			|| ( null !== $this->customer_policy && ! $this->customer_policy->can_redeem_store_credit( $user_id ) )
+		) {
 			$this->reconcile_order_fee( $order, $fee, '0' );
 			return;
 		}
@@ -308,6 +316,7 @@ final class StoreCreditCheckout {
 				$order->update_meta_data( self::ORDER_AMOUNT, $amount );
 				$order->update_meta_data( self::ORDER_CURRENCY, $reservation instanceof CreditReservation ? $reservation->currency : $order->get_currency() );
 				$order->save_meta_data();
+				do_action( 'promoguard_analytics_changed' );
 			}
 			$this->set_applied( false );
 		} catch ( Throwable $exception ) {
@@ -358,7 +367,12 @@ final class StoreCreditCheckout {
 
 	/** Whether the current request may display or calculate account credit. */
 	private function customer_can_redeem(): bool {
-		return ( $this->enabled )() && is_user_logged_in();
+		if ( ! ( $this->enabled )() || ! is_user_logged_in() ) {
+			return false;
+		}
+
+		return null === $this->customer_policy
+			|| $this->customer_policy->can_redeem_store_credit( get_current_user_id() );
 	}
 
 	/** Return the translated order fee label. */
