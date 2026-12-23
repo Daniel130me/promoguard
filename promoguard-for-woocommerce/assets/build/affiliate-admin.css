@@ -167,3 +167,9 @@
 .promoguard-affiliates .pg-money input {
 	max-width: 100%;
 }
+
+/* Show only the commission box that matches the chosen type. Older browsers show both. */
+.promoguard-affiliates .pg-commission:has(#pg-commission-type option[value="percent"]:checked) .pg-rate-fixed,
+.promoguard-affiliates .pg-commission:has(#pg-commission-type option[value="fixed"]:checked) .pg-rate-percent {
+	display: none;
+}

@@ -146,11 +146,11 @@ final class AffiliatePage {
 				<span class="pg-help"><?php esc_html_e( 'Any logged-in customer can join with one click from their account and start sharing their link.', 'promoguard-for-woocommerce' ); ?></span></p>
 
 				<h3><?php esc_html_e( 'Commission', 'promoguard-for-woocommerce' ); ?></h3>
-				<div class="pg-grid">
+				<div class="pg-grid pg-commission">
 					<p><label for="pg-commission-type"><?php esc_html_e( 'Affiliates earn', 'promoguard-for-woocommerce' ); ?></label><select id="pg-commission-type" name="commission_type"><option value="percent" <?php selected( $settings['commission']['type'], 'percent' ); ?>><?php esc_html_e( 'A percentage of each sale', 'promoguard-for-woocommerce' ); ?></option><option value="fixed" <?php selected( $settings['commission']['type'], 'fixed' ); ?>><?php esc_html_e( 'A fixed amount per item sold', 'promoguard-for-woocommerce' ); ?></option></select></p>
-					<p><label for="pg-percent"><?php esc_html_e( 'Percentage (%)', 'promoguard-for-woocommerce' ); ?></label><input id="pg-percent" name="percent_rate" type="number" min="0" max="100" step="0.01" value="<?php echo esc_attr( $settings['commission']['percent_rate'] ); ?>">
+					<p class="pg-rate-percent"><label for="pg-percent"><?php esc_html_e( 'Percentage (%)', 'promoguard-for-woocommerce' ); ?></label><input id="pg-percent" name="percent_rate" type="number" min="0" max="100" step="0.01" value="<?php echo esc_attr( $settings['commission']['percent_rate'] ); ?>"></p>
 					<?php /* translators: %s: currency code. */ ?>
-					<label for="pg-fixed-amount"><?php printf( esc_html__( 'Or fixed amount per item (%s)', 'promoguard-for-woocommerce' ), esc_html( $currency ) ); ?></label><input id="pg-fixed-amount" name="fixed_amount" type="number" min="0" step="0.01" value="<?php echo esc_attr( $base_fixed ); ?>"></p>
+					<p class="pg-rate-fixed"><label for="pg-fixed-amount"><?php printf( esc_html__( 'Fixed amount per item sold (%s)', 'promoguard-for-woocommerce' ), esc_html( $currency ) ); ?></label><input id="pg-fixed-amount" name="fixed_amount" type="number" min="0" step="0.01" value="<?php echo esc_attr( $base_fixed ); ?>"></p>
 				</div>
 				<p class="pg-help"><?php esc_html_e( 'Commission is worked out on the product total after discounts, without tax or shipping. You can set a different rate on any product in its Product data panel.', 'promoguard-for-woocommerce' ); ?></p>
 
