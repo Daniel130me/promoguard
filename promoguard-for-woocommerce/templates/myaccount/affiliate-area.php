@@ -70,7 +70,11 @@ $commission_text = 'percent' === $settings['commission']['type']
 elseif ( ! $program_enabled ) :
 	?>
 			<div class="woocommerce-info" role="status"><?php esc_html_e( 'The affiliate program is paused. Existing earnings and history remain visible, but new tracking and withdrawals are unavailable.', 'promoguard-for-woocommerce' ); ?></div><?php endif; ?>
-		<nav class="promoguard-affiliate__nav" aria-label="<?php esc_attr_e( 'Affiliate area sections', 'promoguard-for-woocommerce' ); ?>"><a href="#affiliate-overview"><?php esc_html_e( 'Overview', 'promoguard-for-woocommerce' ); ?></a><a href="#affiliate-sharing"><?php esc_html_e( 'Sharing', 'promoguard-for-woocommerce' ); ?></a><a href="#affiliate-withdrawals"><?php echo esc_html( $wallet_mode ? __( 'Payout details', 'promoguard-for-woocommerce' ) : __( 'Payouts', 'promoguard-for-woocommerce' ) ); ?></a><a href="#affiliate-history"><?php esc_html_e( 'History', 'promoguard-for-woocommerce' ); ?></a></nav>
+		<nav class="promoguard-affiliate__nav" aria-label="<?php esc_attr_e( 'Affiliate area sections', 'promoguard-for-woocommerce' ); ?>"><a href="#affiliate-overview"><?php esc_html_e( 'Overview', 'promoguard-for-woocommerce' ); ?></a><a href="#affiliate-sharing"><?php esc_html_e( 'Sharing', 'promoguard-for-woocommerce' ); ?></a>
+		<?php
+		if ( isset( $promotion ) && is_array( $promotion ) ) :
+			?>
+			<a href="#affiliate-products"><?php esc_html_e( 'Products', 'promoguard-for-woocommerce' ); ?></a><?php endif; ?><a href="#affiliate-withdrawals"><?php echo esc_html( $wallet_mode ? __( 'Payout details', 'promoguard-for-woocommerce' ) : __( 'Payouts', 'promoguard-for-woocommerce' ) ); ?></a><a href="#affiliate-history"><?php esc_html_e( 'History', 'promoguard-for-woocommerce' ); ?></a></nav>
 		<section class="promoguard-affiliate__section" id="affiliate-overview"><h3><?php esc_html_e( 'Earnings overview', 'promoguard-for-woocommerce' ); ?></h3>
 			<div class="promoguard-affiliate__metrics"><div><span><?php esc_html_e( 'Referral clicks', 'promoguard-for-woocommerce' ); ?></span><strong><?php echo esc_html( number_format_i18n( $dashboard['totals']['clicks'] ) ); ?></strong></div><div><span><?php esc_html_e( 'Registered customers', 'promoguard-for-woocommerce' ); ?></span><strong><?php echo esc_html( number_format_i18n( $dashboard['totals']['customers'] ) ); ?></strong></div><div><span><?php esc_html_e( 'Completed referred orders', 'promoguard-for-woocommerce' ); ?></span><strong><?php echo esc_html( number_format_i18n( $dashboard['totals']['completed_orders'] ) ); ?></strong></div></div>
 			<?php if ( $wallet_mode ) : ?>
@@ -118,6 +122,53 @@ elseif ( ! $program_enabled ) :
 			?>
 			<section class="promoguard-affiliate__section" id="affiliate-sharing"><h3><?php esc_html_e( 'Share and earn', 'promoguard-for-woocommerce' ); ?></h3><label for="promoguard-referral-link"><?php esc_html_e( 'Your referral link', 'promoguard-for-woocommerce' ); ?></label><div class="promoguard-affiliate__copy"><input id="promoguard-referral-link" type="text" readonly value="<?php echo esc_attr( $referral_url ); ?>"><button class="button" type="button" data-promoguard-copy="promoguard-referral-link"><?php esc_html_e( 'Copy link', 'promoguard-for-woocommerce' ); ?></button></div><p class="promoguard-affiliate__feedback" role="status" aria-live="polite"></p>
 			<div class="promoguard-affiliate__share"><a class="button" target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( 'https://www.facebook.com/sharer/sharer.php?u=' . rawurlencode( $referral_url ) ); ?>"><?php esc_html_e( 'Facebook', 'promoguard-for-woocommerce' ); ?></a><a class="button" target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( 'https://wa.me/?text=' . rawurlencode( $referral_url ) ); ?>"><?php esc_html_e( 'WhatsApp', 'promoguard-for-woocommerce' ); ?></a><a class="button" target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( 'https://t.me/share/url?url=' . rawurlencode( $referral_url ) ); ?>"><?php esc_html_e( 'Telegram', 'promoguard-for-woocommerce' ); ?></a></div>
+			<?php
+			if ( isset( $promotion ) && is_array( $promotion ) ) :
+				$promote_url  = (string) ( $endpoint_url ?? '' );
+				$promote_args = array();
+				wp_parse_str( (string) wp_parse_url( $promote_url, PHP_URL_QUERY ), $promote_args );
+				?>
+			<div class="promoguard-affiliate__promote" id="affiliate-products">
+				<h4><?php esc_html_e( 'Promote a product', 'promoguard-for-woocommerce' ); ?></h4>
+				<p class="promoguard-affiliate__empty"><?php esc_html_e( 'Share a link straight to a product. You still earn on anything else the shopper buys.', 'promoguard-for-woocommerce' ); ?></p>
+				<form method="get" action="<?php echo esc_url( strtok( $promote_url, '?' ) . '#affiliate-products' ); ?>" class="promoguard-affiliate__search" role="search">
+					<?php foreach ( $promote_args as $arg_name => $arg_value ) : ?>
+						<?php if ( is_scalar( $arg_value ) && \PromoGuard\Affiliate\ProductPromotion::SEARCH_PARAMETER !== $arg_name ) : ?>
+					<input type="hidden" name="<?php echo esc_attr( (string) $arg_name ); ?>" value="<?php echo esc_attr( (string) $arg_value ); ?>">
+						<?php endif; ?>
+					<?php endforeach; ?>
+					<label class="screen-reader-text" for="promoguard-product-search"><?php esc_html_e( 'Search products', 'promoguard-for-woocommerce' ); ?></label>
+					<input id="promoguard-product-search" type="search" name="<?php echo esc_attr( \PromoGuard\Affiliate\ProductPromotion::SEARCH_PARAMETER ); ?>" value="<?php echo esc_attr( $promotion['search'] ); ?>" placeholder="<?php esc_attr_e( 'Search for a product', 'promoguard-for-woocommerce' ); ?>">
+					<button class="button" type="submit"><?php esc_html_e( 'Search', 'promoguard-for-woocommerce' ); ?></button>
+				</form>
+				<?php if ( '' === $promotion['search'] && $promotion['items'] ) : ?>
+					<p><strong><?php esc_html_e( 'Best sellers', 'promoguard-for-woocommerce' ); ?></strong></p>
+				<?php elseif ( '' !== $promotion['search'] ) : ?>
+					<?php /* translators: %s: search words. */ ?>
+					<p><strong><?php echo esc_html( sprintf( __( 'Results for "%s"', 'promoguard-for-woocommerce' ), $promotion['search'] ) ); ?></strong> <a href="<?php echo esc_url( $promote_url . '#affiliate-products' ); ?>"><?php esc_html_e( 'Show best sellers', 'promoguard-for-woocommerce' ); ?></a></p>
+				<?php endif; ?>
+				<?php if ( ! $promotion['items'] ) : ?>
+					<p class="promoguard-affiliate__empty"><?php echo esc_html( '' === $promotion['search'] ? __( 'No products are available to promote yet.', 'promoguard-for-woocommerce' ) : __( 'No products match your search. Try another word.', 'promoguard-for-woocommerce' ) ); ?></p>
+				<?php else : ?>
+				<ul class="promoguard-affiliate__products">
+					<?php foreach ( $promotion['items'] as $item ) : ?>
+						<?php $field = 'promoguard-product-link-' . $item['id']; ?>
+					<li class="promoguard-affiliate__product" data-promoguard-copy-scope>
+						<div class="promoguard-affiliate__product-image"><?php echo wp_kses_post( $item['image'] ); ?></div>
+						<div class="promoguard-affiliate__product-body">
+							<strong><?php echo esc_html( $item['name'] ); ?></strong>
+							<span class="promoguard-affiliate__product-price"><?php echo wp_kses_post( $item['price'] ); ?></span>
+							<span class="promoguard-affiliate__product-earn"><?php echo esc_html( $item['earn'] ); ?></span>
+							<div class="promoguard-affiliate__copy"><label class="screen-reader-text" for="<?php echo esc_attr( $field ); ?>"><?php echo esc_html( sprintf( /* translators: %s: product name. */ __( 'Referral link for %s', 'promoguard-for-woocommerce' ), $item['name'] ) ); ?></label><input id="<?php echo esc_attr( $field ); ?>" type="text" readonly value="<?php echo esc_attr( $item['link'] ); ?>"><button class="button" type="button" data-promoguard-copy="<?php echo esc_attr( $field ); ?>"><?php esc_html_e( 'Copy link', 'promoguard-for-woocommerce' ); ?></button></div>
+							<p class="promoguard-affiliate__feedback" role="status" aria-live="polite"></p>
+							<div class="promoguard-affiliate__share promoguard-affiliate__share--small"><a target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( 'https://wa.me/?text=' . rawurlencode( $item['name'] . ' ' . $item['link'] ) ); ?>"><?php esc_html_e( 'WhatsApp', 'promoguard-for-woocommerce' ); ?></a> · <a target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( 'https://www.facebook.com/sharer/sharer.php?u=' . rawurlencode( $item['link'] ) ); ?>"><?php esc_html_e( 'Facebook', 'promoguard-for-woocommerce' ); ?></a> · <a target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( 'https://t.me/share/url?url=' . rawurlencode( $item['link'] ) . '&text=' . rawurlencode( $item['name'] ) ); ?>"><?php esc_html_e( 'Telegram', 'promoguard-for-woocommerce' ); ?></a> · <a target="_blank" rel="noopener noreferrer" href="<?php echo esc_url( $item['link'] ); ?>"><?php esc_html_e( 'View', 'promoguard-for-woocommerce' ); ?></a></div>
+						</div>
+					</li>
+					<?php endforeach; ?>
+				</ul>
+				<?php endif; ?>
+			</div>
+			<?php endif; ?>
 			<?php
 			if ( $dashboard['top_links'] ) :
 				?>

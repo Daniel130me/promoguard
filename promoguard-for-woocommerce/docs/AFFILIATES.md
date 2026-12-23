@@ -32,6 +32,16 @@ never converts currencies or invents an exchange rate. Product-level affiliate
 rules are available in the WooCommerce product data panel and are snapshotted
 onto the order at checkout.
 
+## Promoting products
+
+The affiliate area has a **Promote a product** section. It lists the store's
+best sellers (up to 12) and has a search box for any other product. Each product
+shows what the affiliate earns, using the product's own commission setting when
+it has one, plus a copy button and WhatsApp, Facebook and Telegram share links.
+The link opens the product page with the affiliate's code, so it is tracked like
+the main referral link. Products with commission turned off, out of stock,
+hidden from the catalogue, or not published are not offered.
+
 ## Attribution and commissions
 
 Referral links use a configurable, signed first-party cookie. Self-referrals are

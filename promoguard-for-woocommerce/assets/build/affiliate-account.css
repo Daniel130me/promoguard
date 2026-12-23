@@ -36,3 +36,14 @@
 .promoguard-affiliate__terms summary { cursor: pointer; font-weight: 600; }
 .promoguard-affiliate__terms:not([open]) { max-height: none; }
 .promoguard-affiliate__wallet small { display: block; margin-top: 4px; opacity: .8; font-size: .85em; }
+.promoguard-affiliate__promote { margin-top: 24px; }
+.promoguard-affiliate__search { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.promoguard-affiliate__search input[type="search"] { flex: 1 1 220px; min-width: 0; }
+.promoguard-affiliate__products { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); list-style: none; margin: 0; padding: 0; }
+.promoguard-affiliate__product { border: 1px solid var(--pg-affiliate-border, #dcdcde); border-radius: 6px; display: grid; gap: 12px; grid-template-columns: 72px minmax(0, 1fr); padding: 12px; }
+.promoguard-affiliate__product-image img { border-radius: 4px; display: block; height: 72px; object-fit: cover; width: 72px; }
+.promoguard-affiliate__product-body { display: grid; gap: 6px; min-width: 0; }
+.promoguard-affiliate__product-body strong { overflow-wrap: anywhere; }
+.promoguard-affiliate__product-earn { color: var(--pg-affiliate-primary, #2271b1); font-weight: 600; }
+.promoguard-affiliate__product .promoguard-affiliate__feedback { margin: 0; min-height: 0; }
+.promoguard-affiliate__share--small { font-size: .9em; }

@@ -4,6 +4,10 @@
 
 ### Added
 
+- Promote a product: affiliates search any product or pick from the store's
+  best sellers, see what they earn on it, and copy or share a ready-made
+  referral link to that product page. Products with commission turned off,
+  out of stock, hidden or unpublished are left out.
 - Payout modes. **Store credit wallet** (the default) moves every commission into
   the customer's store credit as soon as it is available, and affiliates see only
   a wallet balance. **Bank withdrawals** shows affiliates a "Request payout" form

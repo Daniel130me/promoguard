@@ -86,6 +86,7 @@ in `assets/build` can be reproduced with:
 == Changelog ==
 
 = 0.6.0 =
+* Added product links: affiliates search any product or pick from best sellers, see their commission, and copy or share a link to that product.
 * Added payout modes: a store-credit wallet (default) that fills automatically from earnings, or bank withdrawals that affiliates request and the store pays manually.
 * Added a staff-only Affiliate balances panel to record bank payments and move money between the wallet and cash owed.
 * Simplified setup: the affiliate program works right after install, with one-click joining, prefilled terms and minimums, and advanced options tucked away.

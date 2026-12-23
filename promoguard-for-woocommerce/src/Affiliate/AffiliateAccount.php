@@ -161,6 +161,12 @@ final class AffiliateAccount {
 				$wallet[ $code ] = $credit->balance( $user_id, $code );
 			}
 		}
+		$promotion = null;
+		if ( $affiliate && 'approved' === $affiliate['status'] && ! empty( $affiliate['public_code'] ) && Settings::enabled() ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only product search.
+			$search    = isset( $_GET[ ProductPromotion::SEARCH_PARAMETER ] ) && is_scalar( $_GET[ ProductPromotion::SEARCH_PARAMETER ] ) ? sanitize_text_field( wp_unslash( (string) $_GET[ ProductPromotion::SEARCH_PARAMETER ] ) ) : '';
+			$promotion = ProductPromotion::from_wordpress()->products( $search, $settings, $affiliate );
+		}
 		wc_get_template(
 			'myaccount/affiliate-area.php',
 			array(
@@ -172,6 +178,7 @@ final class AffiliateAccount {
 				'was_rejected' => $affiliate && 'pending' === $affiliate['status'] && $this->affiliates->previously_rejected( (int) $affiliate['id'] ),
 				'referral_url' => $affiliate && ! empty( $affiliate['public_code'] ) ? add_query_arg( $settings['tracking']['parameter'], $affiliate['public_code'], home_url( '/' ) ) : '',
 				'endpoint_url' => wc_get_account_endpoint_url( self::endpoint_key() ),
+				'promotion'    => $promotion,
 			),
 			'',
 			plugin_dir_path( PROMOGUARD_PLUGIN_FILE ) . 'templates/'

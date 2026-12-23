@@ -136,6 +136,20 @@ final class CommissionCalculator {
 	}
 
 	/**
+	 * The commission rule that applies to one product, for display to affiliates.
+	 * Variations use their parent product's rule, exactly as order snapshots do.
+	 *
+	 * @param array<string, mixed> $settings Validated affiliate settings.
+	 * @return array{type: string, rate: string|null, currency: string}
+	 */
+	public function product_rule( \WC_Product $product, array $settings, string $currency ): array {
+		$rule_product = $product->get_parent_id() > 0 ? wc_get_product( $product->get_parent_id() ) : $product;
+		$product_rule = $rule_product instanceof \WC_Product ? $rule_product->get_meta( self::PRODUCT_META, true ) : array();
+		$product_rule = is_array( $product_rule ) ? $product_rule : array();
+		return $this->validate_rule( $this->effective_rule( $product_rule, $settings['commission'], $currency ), $currency );
+	}
+
+	/**
 	 * Normalize a rule to a safe calculation shape.
 	 *
 	 * @param array<string, mixed> $rule Candidate rule.
