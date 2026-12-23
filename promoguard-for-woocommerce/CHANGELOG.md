@@ -19,7 +19,9 @@
 - The affiliate area says "Payout details" instead of "Bank profile", and uses
   plain status names ("Being confirmed", "Added to wallet").
 - Affiliate setup is a single "Turn on the affiliate program" switch; the
-  separate "Setup is complete" step is gone.
+  separate "Setup is complete" step is gone. The program is on from install
+  with working defaults, so no save is needed. Sites that saved it as off stay
+  off, and unreadable settings fall back to off.
 - Customers join the affiliate program with one click by default. Admin approval
   and application questions are optional and off for new installs. Rejected
   customers still return to review when they ask again.

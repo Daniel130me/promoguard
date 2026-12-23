@@ -88,7 +88,7 @@ in `assets/build` can be reproduced with:
 = 0.6.0 =
 * Added payout modes: a store-credit wallet (default) that fills automatically from earnings, or bank withdrawals that affiliates request and the store pays manually.
 * Added a staff-only Affiliate balances panel to record bank payments and move money between the wallet and cash owed.
-* Simplified setup: one switch, one-click joining, prefilled terms and minimums, and advanced options tucked away.
+* Simplified setup: the affiliate program works right after install, with one-click joining, prefilled terms and minimums, and advanced options tucked away.
 * Bank details now encrypt with WordPress core's built-in fallback when the PHP Sodium extension is missing.
 * Fixed affiliate area forms and styles not loading, and a commission release failure on already-completed orders.
 

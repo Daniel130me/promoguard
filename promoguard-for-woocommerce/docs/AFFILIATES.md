@@ -6,8 +6,9 @@ affiliate data to an external service.
 
 ## Setup
 
-Open **PromoGuard > Affiliates**, check the commission, and click **Save**. On a
-new install the program is ready to switch on with working defaults:
+The program is on as soon as the plugin is installed, with working defaults. No
+save is needed. To change the commission or turn the program off, open
+**PromoGuard > Affiliates** and click **Save**. The defaults are:
 
 - Any logged-in customer can join with one click from **My Account > Affiliate
   area**. Approval is off unless you turn on *I want to approve each new

@@ -25,7 +25,7 @@ final class Settings {
 	public static function defaults(): array {
 		return array(
 			'schema_version' => self::SCHEMA_VERSION,
-			'enabled'        => false,
+			'enabled'        => true,
 			'setup_complete' => true,
 			'program'        => array(
 				'approval_required'       => false,
@@ -78,7 +78,9 @@ final class Settings {
 		try {
 			$settings = self::sanitize( $merged, false );
 		} catch ( InvalidArgumentException ) {
-			$settings = self::defaults();
+			// Unreadable stored settings must never switch a program on by themselves.
+			$settings            = self::defaults();
+			$settings['enabled'] = false;
 		}
 
 		/**

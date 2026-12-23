@@ -142,7 +142,7 @@ final class AffiliatePage {
 			<?php endif; ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<?php $this->form_security( 'save_settings' ); ?>
-				<p class="pg-toggle"><label><input type="checkbox" name="enabled" value="1" <?php checked( $settings['enabled'] || ! get_option( \PromoGuard\Support\Options::AFFILIATE_SETTINGS ) ); ?>> <?php esc_html_e( 'Turn on the affiliate program', 'promoguard-for-woocommerce' ); ?></label>
+				<p class="pg-toggle"><label><input type="checkbox" name="enabled" value="1" <?php checked( $settings['enabled'] ); ?>> <?php esc_html_e( 'Turn on the affiliate program', 'promoguard-for-woocommerce' ); ?></label>
 				<span class="pg-help"><?php esc_html_e( 'Any logged-in customer can join with one click from their account and start sharing their link.', 'promoguard-for-woocommerce' ); ?></span></p>
 
 				<h3><?php esc_html_e( 'Commission', 'promoguard-for-woocommerce' ); ?></h3>
