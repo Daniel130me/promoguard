@@ -49,4 +49,39 @@ final class AffiliateAdminRepository {
 			'withdrawals' => $withdrawal_rows,
 		);
 	}
+	/**
+	 * Staff-only balances: what each active affiliate is still earning, holds
+	 * in their store-credit wallet, is owed in cash, and was paid by bank.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	public function balances( string $store_currency, string $search = '' ): array {
+		global $wpdb;
+		$users  = $wpdb->users;
+		$like   = '%' . $wpdb->esc_like( $search ) . '%';
+		$filter = '' === $search ? '' : $wpdb->prepare( ' AND (u.display_name LIKE %s OR u.user_email LIKE %s)', $like, $like );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- All identifiers are plugin or WordPress-owned table names; values are prepared.
+		$sql = $wpdb->prepare(
+			"SELECT a.id,a.uuid,a.wp_user_id,a.status,u.display_name,u.user_email,
+				COALESCE(acc.currency,%s) AS currency,
+				COALESCE(acc.pending_amount,0) AS pending_amount,
+				COALESCE(acc.available_amount,0) AS available_amount,
+				COALESCE(acc.reserved_amount,0) AS reserved_amount,
+				COALESCE(acc.settled_bank_amount,0) AS settled_bank_amount,
+				COALESCE(ca.balance,0) AS wallet_amount,
+				(b.affiliate_id IS NOT NULL) AS has_payout_details
+			FROM {$this->tables->affiliates()} a
+			LEFT JOIN {$users} u ON u.ID=a.wp_user_id
+			LEFT JOIN {$this->tables->affiliate_accounts()} acc ON acc.affiliate_id=a.id
+			LEFT JOIN {$this->tables->credit_accounts()} ca ON ca.wp_user_id=a.wp_user_id AND ca.currency=COALESCE(acc.currency,%s)
+			LEFT JOIN {$this->tables->affiliate_bank_accounts()} b ON b.affiliate_id=a.id
+			WHERE a.status IN ('approved','suspended')",
+			$store_currency,
+			$store_currency
+		) . $filter . ' ORDER BY a.id DESC LIMIT ' . self::LIMIT;
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Bounded staff report.
+		$rows = $wpdb->get_results( $sql, ARRAY_A );
+		return is_array( $rows ) ? $rows : array();
+	}
 }

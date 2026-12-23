@@ -14,7 +14,18 @@ use RuntimeException;
 final class BankEncryption {
 	public const VERSION = 1;
 
+	/**
+	 * Whether XChaCha20-Poly1305 is usable. The native Sodium extension is used
+	 * when loaded; otherwise WordPress core's bundled sodium_compat polyfill
+	 * provides the same algorithm, so no server extension is required.
+	 */
 	public static function available(): bool {
+		if ( ! function_exists( 'sodium_crypto_aead_xchacha20poly1305_ietf_encrypt' ) && defined( 'ABSPATH' ) && defined( 'WPINC' ) ) {
+			$polyfill = ABSPATH . WPINC . '/sodium_compat/autoload.php';
+			if ( is_readable( $polyfill ) ) {
+				require_once $polyfill;
+			}
+		}
 		return function_exists( 'sodium_crypto_aead_xchacha20poly1305_ietf_encrypt' )
 			&& function_exists( 'sodium_crypto_aead_xchacha20poly1305_ietf_decrypt' );
 	}

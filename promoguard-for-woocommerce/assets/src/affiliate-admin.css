@@ -67,3 +67,103 @@
 		border-bottom: 1px solid #c3c4c7;
 	}
 }
+
+.promoguard-affiliates h3 {
+	margin: 24px 0 8px;
+}
+
+.promoguard-affiliates .pg-status {
+	padding: 10px 14px;
+	border-left: 4px solid #dba617;
+	background: #fcf9e8;
+}
+
+.promoguard-affiliates .pg-status--on {
+	border-left-color: #00a32a;
+	background: #edfaef;
+}
+
+.promoguard-affiliates .pg-toggle label {
+	font-size: 15px;
+}
+
+.promoguard-affiliates .pg-help {
+	display: block;
+	margin-top: 4px;
+}
+
+.promoguard-affiliates summary .pg-help {
+	display: inline;
+	font-weight: 400;
+}
+
+.promoguard-affiliates .pg-advanced {
+	margin: 20px 0;
+	padding: 12px 16px;
+	border: 1px solid #dcdcde;
+	background: #f6f7f7;
+}
+
+.promoguard-affiliates .pg-advanced summary {
+	cursor: pointer;
+}
+
+.promoguard-affiliates .pg-advanced h4 {
+	margin: 20px 0 8px;
+}
+
+.promoguard-affiliates .pg-inline {
+	display: inline-block;
+	margin-right: 14px;
+	font-weight: 400;
+}
+
+.promoguard-affiliates fieldset legend {
+	margin-bottom: 6px;
+}
+
+.promoguard-affiliates .pg-modes {
+	display: grid;
+	gap: 12px;
+	margin: 0 0 16px;
+}
+
+.promoguard-affiliates .pg-mode {
+	padding: 12px 14px;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+	font-weight: 400;
+}
+
+.promoguard-affiliates .pg-mode:has(input:checked) {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+}
+
+.promoguard-affiliates .pg-sub {
+	display: block;
+	margin-top: 8px;
+}
+
+.promoguard-affiliates .pg-search {
+	margin: 8px 0;
+}
+
+.promoguard-affiliates .pg-inline-form {
+	display: inline;
+}
+
+.promoguard-affiliates .pg-money summary {
+	margin-top: 6px;
+	color: #2271b1;
+	cursor: pointer;
+}
+
+.promoguard-affiliates .pg-money form {
+	margin-top: 8px;
+}
+
+.promoguard-affiliates .pg-money select,
+.promoguard-affiliates .pg-money input {
+	max-width: 100%;
+}

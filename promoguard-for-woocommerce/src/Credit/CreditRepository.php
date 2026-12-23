@@ -221,6 +221,88 @@ final class CreditRepository implements CreditStore {
 	}
 
 	/**
+	 * Remove spendable credit inside a transaction already opened by a coordinating service.
+	 *
+	 * Credit held by an order reservation can never be removed. The caller owns
+	 * commit, rollback, and lock ordering; it must lock its own rows first.
+	 *
+	 * @param int    $user_id     WordPress user ID.
+	 * @param string $amount      Positive decimal amount to remove.
+	 * @param string $currency    ISO-style three-letter currency code.
+	 * @param string $type        Stable transaction type.
+	 * @param string $source      Stable subsystem source.
+	 * @param string $reference   Source-scoped idempotency reference.
+	 * @param string $description Customer-visible ledger description.
+	 * @throws RuntimeException When validation fails or the balance is insufficient.
+	 */
+	public function debit_in_transaction(
+		int $user_id,
+		string $amount,
+		string $currency,
+		string $type,
+		string $source,
+		string $reference,
+		string $description
+	): CreditGrantResult {
+		try {
+			$amount = CreditAmount::normalize( $amount );
+		} catch ( InvalidArgumentException $exception ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Diagnostic context is never rendered directly.
+			throw new RuntimeException( 'Store-credit amount is invalid.', 0, $exception );
+		}
+		$currency = $this->currency( $currency );
+		$this->validate_grant( $user_id, $amount, $type, $source, $reference, $description );
+
+		global $wpdb;
+		$accounts     = $this->tables->credit_accounts();
+		$transactions = $this->tables->credit_transactions();
+		$reservations = $this->tables->credit_reservations();
+		$now          = current_time( 'mysql', true );
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Plugin-owned tables; values are prepared inside the caller's locked transaction.
+		$account = $wpdb->get_row( $wpdb->prepare( "SELECT id, balance FROM {$accounts} WHERE wp_user_id = %d AND currency = %s LIMIT 1 FOR UPDATE", $user_id, $currency ), ARRAY_A );
+		if ( ! is_array( $account ) ) {
+			throw new RuntimeException( 'This customer has no store credit in that currency.' );
+		}
+		$existing_id = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$transactions} WHERE source = %s AND reference_key = %s LIMIT 1 FOR UPDATE", $source, $reference ) );
+		if ( null !== $existing_id ) {
+			return new CreditGrantResult( false, CreditAmount::normalize( (string) $account['balance'] ), (int) $existing_id );
+		}
+		$balance   = CreditAmount::normalize( (string) $account['balance'] );
+		$reserved  = CreditAmount::normalize( (string) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(amount), 0) FROM {$reservations} WHERE account_id = %d AND status = %s", (int) $account['id'], 'reserved' ) ) );
+		$spendable = CreditAmount::subtract( $balance, CreditAmount::minimum( $reserved, $balance ) );
+		if ( CreditAmount::compare( $amount, $spendable ) > 0 ) {
+			throw new RuntimeException( 'The amount is more than the customer\'s available store credit.' );
+		}
+		$new_balance = CreditAmount::subtract( $balance, $amount );
+		if ( 1 !== $wpdb->query( $wpdb->prepare( "UPDATE {$accounts} SET balance = %s, lock_version = lock_version + 1, updated_at_gmt = %s WHERE id = %d", $new_balance, $now, (int) $account['id'] ) ) ) {
+			throw new RuntimeException( 'Store-credit balance could not be updated.' );
+		}
+		$inserted = $wpdb->insert(
+			$transactions,
+			array(
+				'uuid'           => wp_generate_uuid4(),
+				'account_id'     => (int) $account['id'],
+				'wp_user_id'     => $user_id,
+				'type'           => $type,
+				'source'         => $source,
+				'reference_key'  => $reference,
+				'amount'         => '-' . $amount,
+				'balance_after'  => $new_balance,
+				'currency'       => $currency,
+				'description'    => '' === $description ? null : $description,
+				'created_at_gmt' => $now,
+			),
+			array( '%s', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s' )
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared
+		if ( false === $inserted ) {
+			throw new RuntimeException( 'Store-credit ledger entry could not be created.' );
+		}
+		return new CreditGrantResult( true, $new_balance, (int) $wpdb->insert_id );
+	}
+
+	/**
 	 * Return one user's balance for an exact currency.
 	 *
 	 * @param int    $user_id  WordPress user ID.

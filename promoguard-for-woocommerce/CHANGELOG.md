@@ -1,5 +1,46 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Payout modes. **Store credit wallet** (the default) moves every commission into
+  the customer's store credit as soon as it is available, and affiliates see only
+  a wallet balance. **Bank withdrawals** shows affiliates a "Request payout" form
+  that the store pays by manual bank transfer.
+- Affiliate balances admin panel: staff record bank payments from the wallet or
+  cash owed, move money between the wallet and cash owed, and view encrypted
+  payout details. Affiliates never see it.
+- Commission, withdrawal and balance lists in the admin show formatted
+  currency amounts instead of raw values such as "USD 10.00000000".
+
+### Changed
+
+- The affiliate area says "Payout details" instead of "Bank profile", and uses
+  plain status names ("Being confirmed", "Added to wallet").
+- Affiliate setup is a single "Turn on the affiliate program" switch; the
+  separate "Setup is complete" step is gone.
+- Customers join the affiliate program with one click by default. Admin approval
+  and application questions are optional and off for new installs. Rejected
+  customers still return to review when they ask again.
+- Standard affiliate terms and default withdrawal minimums are filled in, so
+  settings save without legal drafting or minimum fields.
+- The settings page uses plain-language labels and moves tracking, release,
+  currency, privacy, appearance, and email options under Advanced settings.
+- Bank details encrypt with WordPress core's sodium_compat when the PHP Sodium
+  extension is not loaded, so bank withdrawals no longer need a server change.
+
+### Fixed
+
+- A pending applicant who joins after approval is turned off now receives a
+  referral code and approval timestamp.
+- The Affiliate area join, bank-profile, and withdrawal forms never submitted,
+  and its styles never loaded, because the endpoint was not registered with
+  WooCommerce's endpoint list.
+- A commission created and released in the same reconciliation (an order that
+  is already completed with no waiting period left) failed with a negative
+  pending balance because the updated account was discarded.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added

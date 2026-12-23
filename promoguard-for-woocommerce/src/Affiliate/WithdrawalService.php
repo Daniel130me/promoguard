@@ -40,25 +40,23 @@ final class WithdrawalService {
 		if ( ! in_array( $method, array( 'bank', 'store_credit' ), true ) ) {
 			throw new RuntimeException( 'Withdrawal method is invalid.' ); }
 		$settings = Settings::current();
-		if ( ( 'bank' === $method && ! $settings['withdrawals']['bank_enabled'] ) || ( 'store_credit' === $method && ! $settings['withdrawals']['store_credit_enabled'] ) ) {
+		if ( 'wallet' === $settings['withdrawals']['payout_mode'] ) {
+			throw new RuntimeException( 'Your earnings go straight into your wallet, so there is nothing to request.' ); }
+		// Bank-withdrawal mode pays by bank only; store credit is what wallet mode is for.
+		if ( 'bank' !== $method || ! $settings['withdrawals']['bank_enabled'] ) {
 			throw new RuntimeException( 'This withdrawal method is disabled.' ); }
-		$amount   = Money::normalize( $amount );
+		$amount   = $this->positive( $amount );
 		$currency = LedgerRepository::currency( $currency );
 		$minimum  = Settings::withdrawal_minimum( $method, $currency );
 		if ( null === $minimum ) {
 			throw new RuntimeException( 'Withdrawals are not configured for this currency.' ); }
 		if ( Money::compare( $amount, $minimum ) < 0 ) {
-			throw new RuntimeException( 'The requested amount is below the configured minimum.' ); }
-		if ( 'store_credit' === $method && ! $this->customer_policy->can_redeem_store_credit( $user_id ) ) {
-			throw new RuntimeException( 'Store-credit conversion is unavailable while redemption is suspended.' ); }
+			/* translators: %s: minimum amount. */
+			throw new RuntimeException( sprintf( 'The smallest payout you can request is %s.', esc_html( $minimum . ' ' . $currency ) ) ); }
 
 		$uuid   = wp_generate_uuid4();
-		$bank   = null;
-		$sealed = null;
-		if ( 'bank' === $method ) {
-			$bank   = $this->banks->decrypted( (int) $affiliate['id'] );
-			$sealed = $this->encryption->encrypt( $bank, $this->bank_context( $uuid ) );
-		}
+		$bank   = $this->banks->decrypted( (int) $affiliate['id'] );
+		$sealed = $this->encryption->encrypt( $bank, $this->bank_context( $uuid ) );
 
 		global $wpdb;
 		$wpdb->query( 'START TRANSACTION' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -68,8 +66,8 @@ final class WithdrawalService {
 				throw new RuntimeException( 'Finish the existing withdrawal for this currency before requesting another.' ); }
 			if ( Money::compare( (string) $account['available_amount'], $amount ) < 0 ) {
 				throw new RuntimeException( 'The requested amount exceeds available earnings.' ); }
-			$now  = current_time( 'mysql', true );
-			$data = array(
+			$now   = current_time( 'mysql', true );
+			$data  = array(
 				'uuid'             => $uuid,
 				'account_id'       => (int) $account['id'],
 				'affiliate_id'     => (int) $affiliate['id'],
@@ -80,16 +78,14 @@ final class WithdrawalService {
 				'requested_at_gmt' => $now,
 				'updated_at_gmt'   => $now,
 			);
-			if ( $sealed && $bank ) {
-				$data += array(
-					'bank_cipher_version' => $sealed['version'],
-					'bank_nonce'          => $sealed['nonce'],
-					'bank_ciphertext'     => $sealed['ciphertext'],
-					'bank_country'        => $bank['country'],
-					'bank_label'          => $bank['bank_name'],
-					'bank_last_four'      => $this->last_four( $bank['account_identifier'] ),
-				);
-			}
+			$data += array(
+				'bank_cipher_version' => $sealed['version'],
+				'bank_nonce'          => $sealed['nonce'],
+				'bank_ciphertext'     => $sealed['ciphertext'],
+				'bank_country'        => $bank['country'],
+				'bank_label'          => $bank['bank_name'],
+				'bank_last_four'      => $this->last_four( $bank['account_identifier'] ),
+			);
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Withdrawal insert inside locked account transaction.
 			if ( false === $wpdb->insert( $this->tables->affiliate_withdrawals(), $data ) ) {
 				throw new RuntimeException( 'Withdrawal request could not be created.' ); }
@@ -422,5 +418,230 @@ final class WithdrawalService {
 	private function last_four( string $identifier ): string {
 		$compact = preg_replace( '/[^\pL\pN]/u', '', $identifier ) ?? '';
 		return mb_substr( $compact, -4 );
+	}
+	/**
+	 * Wallet mode: move every positive available balance of one affiliate into
+	 * the customer's store credit. Negative balances (refunds after earlier
+	 * payouts) are left for future commissions to recover.
+	 *
+	 * @return array<string, string> Amounts moved, keyed by currency.
+	 */
+	public function sweep_to_wallet( int $affiliate_id ): array {
+		$affiliate = $this->affiliates->by_id( $affiliate_id );
+		if ( ! $affiliate || 'approved' !== $affiliate['status'] || empty( $affiliate['wp_user_id'] ) || ! $this->customer_policy->can_redeem_store_credit( (int) $affiliate['wp_user_id'] ) ) {
+			return array();
+		}
+		$moved = array();
+		foreach ( $this->ledger->accounts( $affiliate_id ) as $snapshot ) {
+			if ( Money::compare( (string) $snapshot['available_amount'], '0' ) <= 0 ) {
+				continue;
+			}
+			$amount = $this->move_cash_to_wallet( $affiliate, (string) $snapshot['currency'], null, 0, 'wallet_credited', 'auto' );
+			if ( null !== $amount ) {
+				$moved[ (string) $snapshot['currency'] ] = $amount;
+			}
+		}
+		return $moved;
+	}
+
+	/** Wallet mode: sweep every affiliate that still holds an available balance. */
+	public function sweep_all_to_wallet( int $limit = 500 ): int {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded plugin-owned projection scan.
+		$ids   = $wpdb->get_col( $wpdb->prepare( 'SELECT DISTINCT affiliate_id FROM %i WHERE available_amount > 0 LIMIT %d', $this->tables->affiliate_accounts(), max( 1, $limit ) ) );
+		$count = 0;
+		foreach ( $ids as $id ) {
+			try {
+				if ( array() !== $this->sweep_to_wallet( (int) $id ) ) {
+					++$count;
+				}
+			} catch ( Throwable ) {
+				continue; // One locked or blocked account must not stop the others.
+			}
+		}
+		return $count;
+	}
+
+	/**
+	 * Staff-only: move part of what the store owes an affiliate in cash into
+	 * their store-credit wallet.
+	 */
+	public function admin_cash_to_wallet( string $affiliate_uuid, string $currency, string $amount, int $actor_id ): string {
+		$affiliate = $this->affiliates->by_uuid( $affiliate_uuid );
+		if ( ! $affiliate || empty( $affiliate['wp_user_id'] ) ) {
+			throw new RuntimeException( 'Affiliate not found.' ); }
+		$moved = $this->move_cash_to_wallet( $affiliate, $currency, $this->positive( $amount ), $actor_id, 'admin_cash_to_wallet', 'admin' );
+		if ( null === $moved ) {
+			throw new RuntimeException( 'There is no cash balance to move.' ); }
+		return $moved;
+	}
+
+	/**
+	 * Staff-only: take money out of the customer's store-credit wallet and owe
+	 * it to them in cash instead (to pay by bank later).
+	 */
+	public function admin_wallet_to_cash( string $affiliate_uuid, string $currency, string $amount, int $actor_id ): void {
+		$affiliate = $this->affiliates->by_uuid( $affiliate_uuid );
+		if ( ! $affiliate || empty( $affiliate['wp_user_id'] ) ) {
+			throw new RuntimeException( 'Affiliate not found.' ); }
+		$amount = $this->positive( $amount );
+		$this->in_transaction(
+			function () use ( $affiliate, $currency, $amount, $actor_id ): void {
+				$account   = $this->ledger->lock_account( (int) $affiliate['id'], $currency );
+				$reference = 'wallet-to-cash:' . wp_generate_uuid4();
+				$this->credit->debit_in_transaction( (int) $affiliate['wp_user_id'], $amount, $currency, 'affiliate_wallet_out', 'affiliate_wallet', $reference, __( 'Wallet adjustment by the store.', 'promoguard-for-woocommerce' ) );
+				$this->ledger->apply_locked(
+					$account,
+					'admin_wallet_to_cash',
+					'affiliate_wallet',
+					$reference,
+					array(
+						'available'        => $amount,
+						'converted_credit' => Money::negate( $amount ),
+					),
+					__( 'Store moved wallet credit to a cash balance.', 'promoguard-for-woocommerce' )
+				);
+				$this->affiliates->event(
+					(int) $affiliate['id'],
+					$actor_id,
+					'affiliate',
+					(int) $affiliate['id'],
+					'admin_wallet_to_cash',
+					$reference,
+					'',
+					array(
+						'amount'   => $amount,
+						'currency' => LedgerRepository::currency( $currency ),
+					)
+				);
+			}
+		);
+	}
+
+	/**
+	 * Staff-only: record a bank transfer the store already sent, paid either
+	 * from the cash balance or straight from the store-credit wallet.
+	 */
+	public function admin_record_bank_payment( string $affiliate_uuid, string $currency, string $amount, string $bank_reference, bool $from_wallet, int $actor_id ): void {
+		$affiliate = $this->affiliates->by_uuid( $affiliate_uuid );
+		if ( ! $affiliate ) {
+			throw new RuntimeException( 'Affiliate not found.' ); }
+		$amount         = $this->positive( $amount );
+		$bank_reference = mb_substr( sanitize_text_field( $bank_reference ), 0, 120 );
+		if ( '' === $bank_reference ) {
+			throw new RuntimeException( 'Enter the bank transfer reference so the payment can be traced.' ); }
+		if ( $from_wallet && empty( $affiliate['wp_user_id'] ) ) {
+			throw new RuntimeException( 'This affiliate has no customer account with a wallet.' ); }
+		$this->in_transaction(
+			function () use ( $affiliate, $currency, $amount, $bank_reference, $from_wallet, $actor_id ): void {
+				$account   = $this->ledger->lock_account( (int) $affiliate['id'], $currency );
+				$reference = 'bank-payment:' . wp_generate_uuid4();
+				if ( $from_wallet ) {
+					$this->credit->debit_in_transaction( (int) $affiliate['wp_user_id'], $amount, $currency, 'affiliate_wallet_out', 'affiliate_wallet', $reference, __( 'Wallet adjustment by the store.', 'promoguard-for-woocommerce' ) );
+					$deltas = array(
+						'converted_credit' => Money::negate( $amount ),
+						'settled_bank'     => $amount,
+					);
+				} else {
+					if ( Money::compare( $amount, (string) $account['available_amount'] ) > 0 ) {
+						throw new RuntimeException( 'The amount is more than the cash balance owed to this affiliate.' ); }
+					$deltas = array(
+						'available'    => Money::negate( $amount ),
+						'settled_bank' => $amount,
+					);
+				}
+				$this->ledger->apply_locked( $account, 'admin_bank_payment', 'affiliate_wallet', $reference, $deltas, __( 'Store recorded a bank payment.', 'promoguard-for-woocommerce' ) );
+				$this->affiliates->event(
+					(int) $affiliate['id'],
+					$actor_id,
+					'affiliate',
+					(int) $affiliate['id'],
+					'admin_bank_payment',
+					$reference,
+					$bank_reference,
+					array(
+						'amount'   => $amount,
+						'currency' => LedgerRepository::currency( $currency ),
+						'from'     => $from_wallet ? 'wallet' : 'cash',
+					)
+				);
+			}
+		);
+	}
+
+	/**
+	 * Move available cash into store credit under one lock. A null amount moves
+	 * the whole positive available balance.
+	 *
+	 * @param array<string, mixed> $affiliate Affiliate row.
+	 */
+	private function move_cash_to_wallet( array $affiliate, string $currency, ?string $amount, int $actor_id, string $event, string $origin ): ?string {
+		$moved = null;
+		$this->in_transaction(
+			function () use ( $affiliate, $currency, $amount, $actor_id, $event, $origin, &$moved ): void {
+				$account   = $this->ledger->lock_account( (int) $affiliate['id'], $currency );
+				$available = (string) $account['available_amount'];
+				$value     = $amount ?? $available;
+				if ( Money::compare( $value, '0' ) <= 0 ) {
+					return; }
+				if ( Money::compare( $value, $available ) > 0 ) {
+					throw new RuntimeException( 'The amount is more than the cash balance owed to this affiliate.' ); }
+				// The account lock version makes the automatic sweep idempotent per balance state.
+				$reference = 'wallet:' . $account['id'] . ':' . $account['lock_version'] . ':' . $origin;
+				$this->credit->grant_in_transaction( (int) $affiliate['wp_user_id'], $value, (string) $account['currency'], 'affiliate_wallet_in', 'affiliate_wallet', $reference, __( 'Affiliate earnings added to your wallet.', 'promoguard-for-woocommerce' ) );
+				$this->ledger->apply_locked(
+					$account,
+					$event,
+					'affiliate_wallet',
+					$reference,
+					array(
+						'available'        => Money::negate( $value ),
+						'converted_credit' => $value,
+					),
+					__( 'Affiliate earnings added to the store-credit wallet.', 'promoguard-for-woocommerce' )
+				);
+				$this->affiliates->event(
+					(int) $affiliate['id'],
+					$actor_id > 0 ? $actor_id : null,
+					'affiliate',
+					(int) $affiliate['id'],
+					$event,
+					$reference,
+					'',
+					array(
+						'amount'   => $value,
+						'currency' => (string) $account['currency'],
+					)
+				);
+				$moved = $value;
+			}
+		);
+		return $moved;
+	}
+
+	/** Run a callback inside one database transaction. */
+	private function in_transaction( callable $callback ): void {
+		global $wpdb;
+		$wpdb->query( 'START TRANSACTION' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		try {
+			$callback();
+			$wpdb->query( 'COMMIT' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		} catch ( Throwable $exception ) {
+			$wpdb->query( 'ROLLBACK' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			throw $exception;
+		}
+		do_action( 'promoguard_affiliate_changed' );
+		do_action( 'promoguard_analytics_changed' );
+	}
+
+	private function positive( string $amount ): string {
+		try {
+			$amount = Money::normalize( trim( $amount ) );
+		} catch ( \InvalidArgumentException ) {
+			throw new RuntimeException( 'Enter the amount as a plain number, for example 10 or 10.50.' );
+		}
+		if ( Money::compare( $amount, '0' ) <= 0 ) {
+			throw new RuntimeException( 'Enter an amount greater than zero.' ); }
+		return $amount;
 	}
 }

@@ -23,6 +23,20 @@ final class CommissionHooks {
 		add_action( 'woocommerce_order_refunded', array( $this, 'after_refund' ), 50, 2 );
 		add_action( self::EVALUATE_ACTION, array( $this, 'run' ) );
 		add_action( CommissionService::RELEASE_ACTION, array( $this, 'run' ) );
+		add_action( 'promoguard_affiliate_commission_available', array( $this, 'to_wallet' ), 10, 2 );
+	}
+
+	/** Wallet mode: newly available earnings go straight into store credit. */
+	public function to_wallet( int $commission_id, int $affiliate_id ): void {
+		unset( $commission_id );
+		if ( ! Settings::wallet_mode() ) {
+			return; }
+		try {
+			WithdrawalService::from_wordpress()->sweep_to_wallet( $affiliate_id );
+		} catch ( Throwable $exception ) {
+			// The earnings stay safely available; the next release or settings save retries.
+			do_action( 'promoguard_affiliate_commission_error', $exception, 0 );
+		}
 	}
 
 	public function enqueue( int $order_id ): void {

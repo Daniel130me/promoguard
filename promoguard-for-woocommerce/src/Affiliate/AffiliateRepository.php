@@ -76,7 +76,7 @@ final class AffiliateRepository {
 	public function apply( int $user_id, string $website_url, string $promotion_plan, bool $accepted ): array {
 		$settings = Settings::current();
 		if ( ! Settings::enabled() || ! $accepted || $user_id < 1 ) {
-			throw new RuntimeException( 'Affiliate enrollment is unavailable or the current terms were not accepted.' );
+			throw new RuntimeException( ! Settings::enabled() ? 'The affiliate program is not open right now.' : 'Please tick the box to agree to the affiliate terms.' );
 		}
 		$user = get_userdata( $user_id );
 		if ( ! $user ) {
@@ -94,14 +94,16 @@ final class AffiliateRepository {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Enrollment and terms acceptance commit together.
 		$wpdb->query( 'START TRANSACTION' );
 		try {
-			$terms_id = $this->terms_id( (string) $settings['program']['terms_content'], $user_id );
+			$terms_id = $this->terms_id( Settings::terms(), $user_id );
 			$table    = $this->tables->affiliates();
 			$now      = current_time( 'mysql', true );
 			$existing = $this->by_user_for_update( $user_id );
 			if ( $existing && in_array( $existing['status'], array( 'approved', 'suspended' ), true ) ) {
 				throw new RuntimeException( 'This account is already enrolled in the affiliate program.' );
 			}
-			$status = $settings['program']['approval_required'] ? 'pending' : 'approved';
+			// A customer the store already rejected goes back to review even when
+			// open enrollment is on, so turning approval off cannot undo a rejection.
+			$status = $settings['program']['approval_required'] || ( $existing && ( 'rejected' === $existing['status'] || $this->previously_rejected( (int) $existing['id'] ) ) ) ? 'pending' : 'approved';
 			$data   = array(
 				'website_url'           => '' === $website_url ? null : $website_url,
 				'promotion_plan'        => '' === $promotion_plan ? null : $promotion_plan,
@@ -112,17 +114,26 @@ final class AffiliateRepository {
 				'updated_at_gmt'        => $now,
 			);
 			if ( $existing ) {
+				// A pending applicant who rejoins after approval was turned off is
+				// approved here and needs a referral code like a new member.
+				if ( 'approved' === $status ) {
+					if ( empty( $existing['public_code'] ) ) {
+						$data['public_code'] = $this->new_public_code();
+					}
+					$data['approved_at_gmt'] = $now;
+				}
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Locked profile update.
 				if ( false === $wpdb->update( $table, $data, array( 'id' => (int) $existing['id'] ) ) ) {
 					throw new RuntimeException( 'Affiliate application could not be updated.' ); }
 				$affiliate_id = (int) $existing['id'];
 			} else {
 				$data += array(
-					'uuid'           => wp_generate_uuid4(),
-					'wp_user_id'     => $user_id,
-					'public_code'    => 'approved' === $status ? $this->new_public_code() : null,
-					'cookie_epoch'   => 1,
-					'created_at_gmt' => $now,
+					'uuid'            => wp_generate_uuid4(),
+					'wp_user_id'      => $user_id,
+					'public_code'     => 'approved' === $status ? $this->new_public_code() : null,
+					'approved_at_gmt' => 'approved' === $status ? $now : null,
+					'cookie_epoch'    => 1,
+					'created_at_gmt'  => $now,
 				);
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- New application insert.
 				if ( false === $wpdb->insert( $table, $data ) ) {
@@ -208,6 +219,13 @@ final class AffiliateRepository {
 			throw new RuntimeException( 'Affiliate status could not be changed.' ); }
 		$this->event( (int) $row['id'], $actor_id, 'affiliate', (int) $row['id'], $suspended ? 'affiliate_suspended' : 'affiliate_restored', 'status:' . $row['id'] . ':' . wp_generate_uuid4(), $reason );
 		return $this->by_uuid( $uuid ) ?? array();
+	}
+
+	/** Whether the store has ever rejected this affiliate's request to join. */
+	public function previously_rejected( int $affiliate_id ): bool {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Indexed audit lookup for one affiliate.
+		return null !== $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM %i WHERE affiliate_id=%d AND event_type='application_rejected' LIMIT 1", $this->tables->affiliate_events(), $affiliate_id ) );
 	}
 
 	/** Record one sanitized, idempotent audit event. */

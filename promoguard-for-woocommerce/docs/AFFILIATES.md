@@ -6,11 +6,25 @@ affiliate data to an external service.
 
 ## Setup
 
-Open **PromoGuard > Affiliates**. Configure terms, attribution, cookie duration,
-commission rules, qualifying order statuses, release behavior, and at least one
-withdrawal method. Add a positive minimum for each enabled method in the store
-currency. The program remains unavailable until **Setup is complete** and
-**Enable affiliate program** are both selected.
+Open **PromoGuard > Affiliates**, check the commission, and click **Save**. On a
+new install the program is ready to switch on with working defaults:
+
+- Any logged-in customer can join with one click from **My Account > Affiliate
+  area**. Approval is off unless you turn on *I want to approve each new
+  affiliate myself* under **Advanced settings**. A customer the store has
+  rejected always goes back to review, even when approval is off.
+- Standard affiliate terms are included. Edit them if you want; clearing the box
+  restores the standard text.
+- Store credit and manual bank transfer are both on. Minimums default to 1 (store
+  credit) and 50 (bank) in the store currency when left blank.
+- Bank details are encrypted with XChaCha20-Poly1305. The native PHP Sodium
+  extension is used when present; otherwise WordPress core's bundled
+  sodium_compat library provides the same algorithm, so no server change is
+  needed.
+
+Tracking, release timing, qualifying order statuses, extra currencies, privacy
+retention, appearance, and emails live under **Advanced settings** and are
+optional.
 
 Fixed commissions and withdrawal minimums are currency-specific. PromoGuard
 never converts currencies or invents an exchange rate. Product-level affiliate
@@ -33,30 +47,53 @@ were already converted to store credit or marked as paid by bank, a later refund
 can make available affiliate earnings negative; future commissions recover that
 amount instead of rewriting settled history.
 
-## Withdrawals
+## How affiliates get paid
 
-Affiliates may request part of their available balance. Only one unfinished
-request is allowed per affiliate and currency. The amount moves from available
-to reserved immediately, preventing concurrent or repeated withdrawals.
+The settings page offers two payout modes. Switching is safe at any time.
 
-- **Bank transfer**: the affiliate saves an encrypted bank profile. An authorized
-  administrator approves the request, sends the transfer outside PromoGuard,
-  then records the bank reference. PromoGuard does not send money.
-- **Store credit**: approval atomically moves the reserved affiliate balance into
-  the same customer's PromoGuard store-credit account in the same currency.
-  Conversion is final; later commission refunds become negative future affiliate
-  earnings rather than removing already-issued store credit.
+### Store credit wallet (default)
 
-Shop Managers can review affiliates and commissions, reject withdrawals, and
-approve store-credit conversions. Viewing encrypted bank details, approving bank
-requests, and recording a completed bank transfer require the administrator-only
-bank capabilities.
+- When a commission becomes available, PromoGuard moves it straight into the
+  customer's PromoGuard store credit in the same currency, in one database
+  transaction. The affiliate sees a "Your wallet" balance and "On the way"
+  (pending) earnings. There is no withdraw button or request form.
+- Saving settings in wallet mode also moves any earnings already waiting as
+  cash into wallets.
+- Affiliates can still save "Payout details" (encrypted bank details). The form
+  makes no mention of cashing out.
+- Staff use **Affiliate balances** on the Affiliates admin page to:
+  - record a bank payment taken from the wallet or from cash owed (a bank
+    reference is required);
+  - move wallet credit to cash owed;
+  - move cash owed back into the wallet;
+  - view the affiliate's decrypted payout details.
+
+  Credit held by an order checkout is never removed. Affiliates never see this
+  panel or these moves.
+- A refund after earnings reached the wallet does not take credit back; it
+  becomes a negative balance that future commissions repay.
+
+### Bank withdrawals
+
+Affiliates see a "Request payout" form once their payout details are saved, and
+can request any amount from the minimum up to their available balance. Only one
+unfinished request is allowed per affiliate and currency. The amount moves from
+available to reserved immediately, preventing concurrent or repeated requests.
+An authorized administrator approves the request, sends the transfer outside
+PromoGuard, then records the bank reference. PromoGuard never sends money.
+
+### Permissions
+
+Shop Managers can review affiliates and commissions, reject requests, and move
+money between the wallet and cash owed. Viewing encrypted payout details,
+approving bank requests, and recording bank payments require the
+administrator-only bank capabilities.
 
 ## Privacy and retention
 
 Reusable bank details and per-withdrawal snapshots use authenticated XChaCha20-
 Poly1305 encryption derived from the installation identity and WordPress secure
-authentication salt. Bank withdrawals require PHP Sodium. Closed encrypted bank
+authentication salt. Bank withdrawals use native Sodium or WordPress core's sodium_compat fallback. Closed encrypted bank
 snapshots are purged after the configured period; daily click detail is also
 bounded, while lifetime aggregates and accounting events remain.
 
