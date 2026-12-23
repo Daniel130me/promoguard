@@ -76,12 +76,16 @@ final class AffiliateAccount {
 	public function assets(): void {
 		if ( ! self::on_endpoint() ) {
 			return; }
-		$url = plugin_dir_url( PROMOGUARD_PLUGIN_FILE ) . 'assets/build/';
-		wp_enqueue_style( 'promoguard-affiliate-account', $url . 'affiliate-account.css', array(), PROMOGUARD_VERSION );
+		$url   = plugin_dir_url( PROMOGUARD_PLUGIN_FILE ) . 'assets/build/';
+		$asset = plugin_dir_path( PROMOGUARD_PLUGIN_FILE ) . 'assets/build/affiliate-account.asset.php';
+		$built = is_readable( $asset ) ? include $asset : array();
+		// The build hash changes with the files, so browsers fetch fresh copies even within one release.
+		$version = PROMOGUARD_VERSION . ( is_array( $built ) && is_string( $built['version'] ?? null ) ? '.' . $built['version'] : '' );
+		wp_enqueue_style( 'promoguard-affiliate-account', $url . 'affiliate-account.css', array(), $version );
 		$appearance = Settings::current()['appearance'];
 		$variables  = sprintf( '#promoguard-affiliate-area{--pg-affiliate-primary:%1$s;--pg-affiliate-accent:%2$s}', $appearance['primary_color'], $appearance['accent_color'] );
 		wp_add_inline_style( 'promoguard-affiliate-account', $variables . (string) $appearance['custom_css'] );
-		wp_enqueue_script( 'promoguard-affiliate-account', $url . 'affiliate-account.js', array(), PROMOGUARD_VERSION, true );
+		wp_enqueue_script( 'promoguard-affiliate-account', $url . 'affiliate-account.js', array(), $version, true );
 	}
 
 	public function submit(): void {

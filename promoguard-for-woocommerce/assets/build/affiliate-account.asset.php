@@ -1,5 +1,5 @@
 <?php
 return array(
 	'dependencies' => array(  ),
-	'version'     => 'ca795fefe42a',
+	'version'     => 'bd764355464f',
 );

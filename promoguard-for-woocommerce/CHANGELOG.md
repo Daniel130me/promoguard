@@ -8,6 +8,11 @@
   best sellers, see what they earn on it, and copy or share a ready-made
   referral link to that product page. Products with commission turned off,
   out of stock, hidden or unpublished are left out.
+- Affiliates see when each waiting commission lands in their wallet (or is
+  ready to pay out), with a countdown, and the next amount and date under
+  "On the way".
+- The store admin is emailed when an affiliate adds or changes payout details,
+  and the affiliate's own alert now explains what to do if it was not them.
 - Payout modes. **Store credit wallet** (the default) moves every commission into
   the customer's store credit as soon as it is available, and affiliates see only
   a wallet balance. **Bank withdrawals** shows affiliates a "Request payout" form
@@ -38,6 +43,13 @@
 
 ### Fixed
 
+- Admin tables (balances, commissions, withdrawals) now name every value,
+  including on narrow screens, and commission states read in plain words.
+- The commission settings show only the box for the chosen type, and
+  other-currency amounts sit under the setting they belong to.
+- Payout details use clear field names; the bank-copy retention setting says
+  it never deletes an affiliate's saved details.
+- Stylesheets now refresh after reinstalling the same release.
 - A pending applicant who joins after approval is turned off now receives a
   referral code and approval timestamp.
 - The Affiliate area join, bank-profile, and withdrawal forms never submitted,

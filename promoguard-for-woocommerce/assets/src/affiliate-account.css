@@ -46,3 +46,5 @@
 .promoguard-affiliate__product-earn { color: var(--pg-affiliate-primary, #2271b1); font-weight: 600; }
 .promoguard-affiliate__product .promoguard-affiliate__feedback { margin: 0; min-height: 0; }
 .promoguard-affiliate__share--small { font-size: .9em; }
+.promoguard-affiliate__when { display: block; margin-top: 4px; opacity: .85; }
+.promoguard-affiliate__next { margin-top: 8px; }

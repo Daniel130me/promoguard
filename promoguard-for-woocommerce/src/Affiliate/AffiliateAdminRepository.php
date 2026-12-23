@@ -29,7 +29,7 @@ final class AffiliateAdminRepository {
 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- All identifiers are plugin or WordPress-owned table names.
 		$affiliate_sql  = "SELECT a.uuid,a.wp_user_id,a.status,a.website_url,a.promotion_plan,a.rejection_reason,a.created_at_gmt,u.display_name,u.user_email FROM {$affiliates} a LEFT JOIN {$users} u ON u.ID=a.wp_user_id ORDER BY FIELD(a.status,'pending','approved','suspended','rejected','archived'),a.id DESC LIMIT " . self::LIMIT;
-		$commission_sql = "SELECT c.uuid,c.order_id,c.currency,c.current_amount,c.status,c.review_status,c.version,c.created_at_gmt,a.wp_user_id,u.display_name FROM {$commissions} c INNER JOIN {$affiliates} a ON a.id=c.affiliate_id LEFT JOIN {$users} u ON u.ID=a.wp_user_id ORDER BY FIELD(c.review_status,'awaiting','none','confirmed','rejected'),c.id DESC LIMIT " . self::LIMIT;
+		$commission_sql = "SELECT c.uuid,c.order_id,c.currency,c.current_amount,c.status,c.review_status,c.release_at_gmt,c.version,c.created_at_gmt,a.wp_user_id,u.display_name FROM {$commissions} c INNER JOIN {$affiliates} a ON a.id=c.affiliate_id LEFT JOIN {$users} u ON u.ID=a.wp_user_id ORDER BY FIELD(c.review_status,'awaiting','none','confirmed','rejected'),c.id DESC LIMIT " . self::LIMIT;
 		$withdrawal_sql = "SELECT w.uuid,w.method,w.amount,w.currency,w.status,w.version,w.bank_country,w.bank_label,w.bank_last_four,w.bank_reference,w.reason,w.requested_at_gmt,a.wp_user_id,u.display_name FROM {$withdrawals} w INNER JOIN {$affiliates} a ON a.id=w.affiliate_id LEFT JOIN {$users} u ON u.ID=a.wp_user_id ORDER BY FIELD(w.status,'requested','approved','completed','rejected','cancelled'),w.id DESC LIMIT " . self::LIMIT;
 		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 

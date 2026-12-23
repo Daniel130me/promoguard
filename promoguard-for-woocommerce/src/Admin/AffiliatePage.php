@@ -36,7 +36,9 @@ final class AffiliatePage {
 	/** Load affiliate administration styles only on this submenu. */
 	public function enqueue_assets( string $hook_suffix ): void {
 		if ( null !== $this->hook_suffix && $this->hook_suffix === $hook_suffix ) {
-			wp_enqueue_style( 'promoguard-affiliate-admin', plugin_dir_url( PROMOGUARD_PLUGIN_FILE ) . 'assets/build/affiliate-admin.css', array(), PROMOGUARD_VERSION );
+			$style = plugin_dir_path( PROMOGUARD_PLUGIN_FILE ) . 'assets/build/affiliate-admin.css';
+			// Version by file time too, so a reinstall of the same release still refreshes browser caches.
+			wp_enqueue_style( 'promoguard-affiliate-admin', plugin_dir_url( PROMOGUARD_PLUGIN_FILE ) . 'assets/build/affiliate-admin.css', array(), PROMOGUARD_VERSION . '.' . (int) @filemtime( $style ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- A missing file only means no cache-busting suffix.
 		}
 	}
 
@@ -122,7 +124,7 @@ final class AffiliatePage {
 		$base_bank   = (string) ( $minimums[ $currency ]['bank'] ?? Settings::DEFAULT_MINIMUMS['bank'] );
 		unset( $fixed_rates[ $currency ], $minimums[ $currency ] );
 		$other_fixed  = $this->map_lines( $fixed_rates );
-		$other_mins   = $this->minimum_lines( $minimums );
+		$other_mins   = $this->bank_minimum_lines( $minimums );
 		$terms        = Settings::terms();
 		$account_url  = function_exists( 'wc_get_account_endpoint_url' ) ? wc_get_account_endpoint_url( (string) $settings['tracking']['account_slug'] ) : '';
 		$status_names = function_exists( 'wc_get_order_statuses' ) ? wc_get_order_statuses() : array();
@@ -150,7 +152,13 @@ final class AffiliatePage {
 					<p><label for="pg-commission-type"><?php esc_html_e( 'Affiliates earn', 'promoguard-for-woocommerce' ); ?></label><select id="pg-commission-type" name="commission_type"><option value="percent" <?php selected( $settings['commission']['type'], 'percent' ); ?>><?php esc_html_e( 'A percentage of each sale', 'promoguard-for-woocommerce' ); ?></option><option value="fixed" <?php selected( $settings['commission']['type'], 'fixed' ); ?>><?php esc_html_e( 'A fixed amount per item sold', 'promoguard-for-woocommerce' ); ?></option></select></p>
 					<p class="pg-rate-percent"><label for="pg-percent"><?php esc_html_e( 'Percentage (%)', 'promoguard-for-woocommerce' ); ?></label><input id="pg-percent" name="percent_rate" type="number" min="0" max="100" step="0.01" value="<?php echo esc_attr( $settings['commission']['percent_rate'] ); ?>"></p>
 					<?php /* translators: %s: currency code. */ ?>
-					<p class="pg-rate-fixed"><label for="pg-fixed-amount"><?php printf( esc_html__( 'Fixed amount per item sold (%s)', 'promoguard-for-woocommerce' ), esc_html( $currency ) ); ?></label><input id="pg-fixed-amount" name="fixed_amount" type="number" min="0" step="0.01" value="<?php echo esc_attr( $base_fixed ); ?>"></p>
+					<p class="pg-rate-fixed"><label for="pg-fixed-amount"><?php printf( esc_html__( 'Fixed amount per item sold (%s)', 'promoguard-for-woocommerce' ), esc_html( $currency ) ); ?></label><input id="pg-fixed-amount" name="fixed_amount" type="number" min="0" step="0.01" value="<?php echo esc_attr( $base_fixed ); ?>">
+					<details class="pg-currencies" <?php echo '' !== $other_fixed ? 'open' : ''; ?>><summary><?php esc_html_e( 'Customers also pay in other currencies?', 'promoguard-for-woocommerce' ); ?></summary>
+						<label for="pg-fixed"><?php esc_html_e( 'Fixed amount per item in each other currency', 'promoguard-for-woocommerce' ); ?></label>
+						<textarea id="pg-fixed" name="fixed_rates" rows="2" placeholder="EUR=12.00"><?php echo esc_textarea( $other_fixed ); ?></textarea>
+						<?php /* translators: %s: store currency code. */ ?>
+						<span class="pg-help"><?php printf( esc_html__( 'One currency per line, like EUR=12.00. Amounts are never converted, so an order paid in a currency not listed here earns no fixed commission. Orders in %s use the amount above.', 'promoguard-for-woocommerce' ), esc_html( $currency ) ); ?></span>
+					</details></p>
 				</div>
 				<p class="pg-help"><?php esc_html_e( 'Commission is worked out on the product total after discounts, without tax or shipping. You can set a different rate on any product in its Product data panel.', 'promoguard-for-woocommerce' ); ?></p>
 
@@ -163,7 +171,12 @@ final class AffiliatePage {
 					<label class="pg-mode"><input type="radio" name="payout_mode" value="withdraw" <?php checked( ! $wallet ); ?>> <strong><?php esc_html_e( 'Bank withdrawals', 'promoguard-for-woocommerce' ); ?></strong>
 					<span class="pg-help"><?php esc_html_e( 'Affiliates see a "Request payout" form. You send the bank transfer yourself, then click "Mark paid" and add the transfer reference. Bank details are stored encrypted.', 'promoguard-for-woocommerce' ); ?></span></label>
 					<?php /* translators: %s: currency code. */ ?>
-					<p class="pg-sub"><label for="pg-bank-minimum"><?php printf( esc_html__( 'Smallest payout an affiliate can request in bank mode (%s)', 'promoguard-for-woocommerce' ), esc_html( $currency ) ); ?></label><input id="pg-bank-minimum" name="bank_minimum" type="number" min="0.01" step="0.01" value="<?php echo esc_attr( $base_bank ); ?>"></p>
+					<p class="pg-sub"><label for="pg-bank-minimum"><?php printf( esc_html__( 'Smallest payout an affiliate can request in bank mode (%s)', 'promoguard-for-woocommerce' ), esc_html( $currency ) ); ?></label><input id="pg-bank-minimum" name="bank_minimum" type="number" min="0.01" step="0.01" value="<?php echo esc_attr( $base_bank ); ?>">
+					<details class="pg-currencies" <?php echo '' !== $other_mins ? 'open' : ''; ?>><summary><?php esc_html_e( 'Customers also pay in other currencies?', 'promoguard-for-woocommerce' ); ?></summary>
+						<label for="pg-minimums"><?php esc_html_e( 'Smallest payout in each other currency', 'promoguard-for-woocommerce' ); ?></label>
+						<textarea id="pg-minimums" name="minimums" rows="2" placeholder="EUR=50.00"><?php echo esc_textarea( $other_mins ); ?></textarea>
+						<span class="pg-help"><?php esc_html_e( 'One currency per line, like EUR=50.00. Leave empty to use the standard minimum.', 'promoguard-for-woocommerce' ); ?></span>
+					</details></p>
 				</fieldset>
 
 				<details class="pg-advanced"><summary><strong><?php esc_html_e( 'Affiliate terms', 'promoguard-for-woocommerce' ); ?></strong> <span class="pg-help"><?php esc_html_e( '— standard terms are already filled in. Edit them only if you want to.', 'promoguard-for-woocommerce' ); ?></span></summary>
@@ -204,17 +217,10 @@ final class AffiliatePage {
 						</fieldset>
 					</div>
 
-					<h4><?php esc_html_e( 'Other currencies', 'promoguard-for-woocommerce' ); ?></h4>
-					<p class="pg-help"><?php esc_html_e( 'Only needed if orders are paid in more than one currency. Amounts are never converted between currencies.', 'promoguard-for-woocommerce' ); ?></p>
-					<div class="pg-grid">
-						<p><label for="pg-fixed"><?php esc_html_e( 'Fixed commission per item', 'promoguard-for-woocommerce' ); ?></label><textarea id="pg-fixed" name="fixed_rates" rows="3" placeholder="EUR=5.00"><?php echo esc_textarea( $other_fixed ); ?></textarea><span class="pg-help"><?php esc_html_e( 'One per line: CURRENCY=AMOUNT', 'promoguard-for-woocommerce' ); ?></span></p>
-						<p><label for="pg-minimums"><?php esc_html_e( 'Withdrawal minimums', 'promoguard-for-woocommerce' ); ?></label><textarea id="pg-minimums" name="minimums" rows="3" placeholder="EUR,bank=50.00&#10;EUR,store_credit=10.00"><?php echo esc_textarea( $other_mins ); ?></textarea><span class="pg-help"><?php esc_html_e( 'One per line: CURRENCY,bank=AMOUNT or CURRENCY,store_credit=AMOUNT', 'promoguard-for-woocommerce' ); ?></span></p>
-					</div>
-
 					<h4><?php esc_html_e( 'Privacy', 'promoguard-for-woocommerce' ); ?></h4>
 					<div class="pg-grid">
 						<p><label for="pg-click-retention"><?php esc_html_e( 'Keep daily click history for (days)', 'promoguard-for-woocommerce' ); ?></label><input id="pg-click-retention" name="click_retention_days" type="number" min="30" max="3650" value="<?php echo esc_attr( $settings['privacy']['click_retention_days'] ); ?>"></p>
-						<p><label for="pg-bank-retention"><?php esc_html_e( 'Delete bank details of finished withdrawals after (days)', 'promoguard-for-woocommerce' ); ?></label><input id="pg-bank-retention" name="bank_snapshot_days" type="number" min="30" max="3650" value="<?php echo esc_attr( $settings['privacy']['bank_snapshot_days'] ); ?>"></p>
+						<p><label for="pg-bank-retention"><?php esc_html_e( 'Clear the bank copy kept on each finished payout after (days)', 'promoguard-for-woocommerce' ); ?></label><input id="pg-bank-retention" name="bank_snapshot_days" type="number" min="30" max="3650" value="<?php echo esc_attr( $settings['privacy']['bank_snapshot_days'] ); ?>"><span class="pg-help"><?php esc_html_e( 'Each payout keeps a copy of the bank details it was sent to. This clears that old copy. The details an affiliate has saved are never deleted, so they do not need to enter them again.', 'promoguard-for-woocommerce' ); ?></span></p>
 					</div>
 
 					<h4><?php esc_html_e( 'Appearance', 'promoguard-for-woocommerce' ); ?></h4>
@@ -270,11 +276,15 @@ elseif ( 'suspended' === $row['status'] ) :
 	/** @param array<int, mixed> $rows Pending commission rows. */
 	private function render_commissions( array $rows ): void {
 		?>
-		<section class="pg-panel"><h2><?php esc_html_e( 'Commissions', 'promoguard-for-woocommerce' ); ?></h2><?php $this->table_start( array( 'Affiliate', 'Order', 'Amount', 'Status', 'Actions' ) ); ?>
+		<section class="pg-panel"><h2><?php esc_html_e( 'Commissions', 'promoguard-for-woocommerce' ); ?></h2><p class="pg-help"><?php esc_html_e( 'One line per order an affiliate referred: the order number (click to open it), what the affiliate earns from it, and where that money is now.', 'promoguard-for-woocommerce' ); ?></p><?php $this->table_start( array( __( 'Affiliate', 'promoguard-for-woocommerce' ), __( 'Order', 'promoguard-for-woocommerce' ), __( 'Affiliate earns', 'promoguard-for-woocommerce' ), __( 'Where it is now', 'promoguard-for-woocommerce' ), __( 'Actions', 'promoguard-for-woocommerce' ) ) ); ?>
 		<?php
 		foreach ( $rows as $row ) :
 			?>
-			<tr><td><?php echo esc_html( '' !== (string) $row['display_name'] ? $row['display_name'] : '#' . $row['wp_user_id'] ); ?></td><td><a href="<?php echo esc_url( admin_url( 'post.php?post=' . absint( $row['order_id'] ) . '&action=edit' ) ); ?>">#<?php echo esc_html( $row['order_id'] ); ?></a></td><td><?php echo esc_html( wp_strip_all_tags( wc_price( (float) $row['current_amount'], array( 'currency' => (string) $row['currency'] ) ) ) ); ?></td><td><span class="pg-badge"><?php echo esc_html( $row['status'] . ' / ' . $row['review_status'] ); ?></span></td><td>
+			<tr><td data-label="<?php esc_attr_e( 'Affiliate', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( '' !== (string) $row['display_name'] ? $row['display_name'] : '#' . $row['wp_user_id'] ); ?></td>
+			<td data-label="<?php esc_attr_e( 'Order', 'promoguard-for-woocommerce' ); ?>"><a href="<?php echo esc_url( admin_url( 'post.php?post=' . absint( $row['order_id'] ) . '&action=edit' ) ); ?>"><?php /* translators: %d: order number. */ echo esc_html( sprintf( __( 'Order #%d', 'promoguard-for-woocommerce' ), (int) $row['order_id'] ) ); ?></a></td>
+			<td data-label="<?php esc_attr_e( 'Affiliate earns', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( wp_strip_all_tags( wc_price( (float) $row['current_amount'], array( 'currency' => (string) $row['currency'] ) ) ) ); ?></td>
+			<td data-label="<?php esc_attr_e( 'Where it is now', 'promoguard-for-woocommerce' ); ?>"><span class="pg-badge"><?php echo esc_html( $this->commission_state( $row ) ); ?></span></td>
+			<td data-label="<?php esc_attr_e( 'Actions', 'promoguard-for-woocommerce' ); ?>">
 			<?php
 			if ( current_user_can( Capabilities::REVIEW_COMMISSIONS ) && 'pending' === $row['status'] && 'awaiting' === $row['review_status'] ) :
 				?>
@@ -282,14 +292,41 @@ elseif ( 'suspended' === $row['status'] ) :
 		<?php
 	}
 
+	/**
+	 * Say in plain words where a commission's money is.
+	 *
+	 * @param array<string, mixed> $row Commission row.
+	 */
+	private function commission_state( array $row ): string {
+		$wallet = 'wallet' === Settings::current()['withdrawals']['payout_mode'];
+		switch ( (string) $row['status'] ) {
+			case 'available':
+				return $wallet ? __( 'Added to their wallet', 'promoguard-for-woocommerce' ) : __( 'Ready for them to request', 'promoguard-for-woocommerce' );
+			case 'rejected':
+				return __( 'Rejected — not paid', 'promoguard-for-woocommerce' );
+			case 'refunded':
+				return __( 'Order refunded — not paid', 'promoguard-for-woocommerce' );
+			case 'pending':
+				if ( 'awaiting' === ( $row['review_status'] ?? '' ) ) {
+					return __( 'Waiting for you to confirm', 'promoguard-for-woocommerce' );
+				}
+				if ( ! empty( $row['release_at_gmt'] ) ) {
+					/* translators: %s: date. */
+					return sprintf( __( 'Waiting — released on %s', 'promoguard-for-woocommerce' ), get_date_from_gmt( (string) $row['release_at_gmt'], (string) get_option( 'date_format' ) ) );
+				}
+				return __( 'Waiting for the order to be completed', 'promoguard-for-woocommerce' );
+		}
+		return ucfirst( (string) $row['status'] );
+	}
+
 	/** @param array<int, mixed> $rows Pending withdrawal rows. */
 	private function render_withdrawals( array $rows ): void {
 		?>
-		<section class="pg-panel"><h2><?php esc_html_e( 'Withdrawals', 'promoguard-for-woocommerce' ); ?></h2><p class="pg-help"><?php esc_html_e( 'Approve first. For bank requests, send the transfer externally and only then record it as complete with the bank reference.', 'promoguard-for-woocommerce' ); ?></p><?php $this->table_start( array( 'Affiliate', 'Method', 'Amount', 'Status', 'Actions' ) ); ?>
+		<section class="pg-panel"><h2><?php esc_html_e( 'Withdrawals', 'promoguard-for-woocommerce' ); ?></h2><p class="pg-help"><?php esc_html_e( 'Approve first. For bank requests, send the transfer externally and only then record it as complete with the bank reference.', 'promoguard-for-woocommerce' ); ?></p><?php $this->table_start( array( __( 'Affiliate', 'promoguard-for-woocommerce' ), __( 'Paid to', 'promoguard-for-woocommerce' ), __( 'Amount requested', 'promoguard-for-woocommerce' ), __( 'Status', 'promoguard-for-woocommerce' ), __( 'Actions', 'promoguard-for-woocommerce' ) ) ); ?>
 		<?php
 		foreach ( $rows as $row ) :
 			?>
-			<tr><td><?php echo esc_html( '' !== (string) $row['display_name'] ? $row['display_name'] : '#' . $row['wp_user_id'] ); ?></td><td><?php echo esc_html( 'bank' === $row['method'] ? trim( $row['bank_label'] . ' ••••' . $row['bank_last_four'] ) : 'Store credit' ); ?></td><td><?php echo esc_html( wp_strip_all_tags( wc_price( (float) $row['amount'], array( 'currency' => (string) $row['currency'] ) ) ) ); ?></td><td><span class="pg-badge"><?php echo esc_html( ucfirst( $row['status'] ) ); ?></span></td><td class="pg-actions"><?php $this->withdrawal_forms( $row ); ?></td></tr><?php endforeach; ?><?php $this->table_end( $rows ); ?></section>
+			<tr><td data-label="<?php esc_attr_e( 'Affiliate', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( '' !== (string) $row['display_name'] ? $row['display_name'] : '#' . $row['wp_user_id'] ); ?></td><td data-label="<?php esc_attr_e( 'Paid to', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( 'bank' === $row['method'] ? trim( $row['bank_label'] . ' ••••' . $row['bank_last_four'] ) : 'Store credit' ); ?></td><td data-label="<?php esc_attr_e( 'Amount requested', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( wp_strip_all_tags( wc_price( (float) $row['amount'], array( 'currency' => (string) $row['currency'] ) ) ) ); ?></td><td data-label="<?php esc_attr_e( 'Status', 'promoguard-for-woocommerce' ); ?>"><span class="pg-badge"><?php echo esc_html( ucfirst( $row['status'] ) ); ?></span></td><td class="pg-actions" data-label="<?php esc_attr_e( 'Actions', 'promoguard-for-woocommerce' ); ?>"><?php $this->withdrawal_forms( $row ); ?></td></tr><?php endforeach; ?><?php $this->table_end( $rows ); ?></section>
 		<?php
 	}
 
@@ -364,15 +401,10 @@ elseif ( 'suspended' === $row['status'] ) :
 		// Bank-withdrawal mode offers affiliates bank transfer only; store credit is the wallet mode.
 		$current['withdrawals']['bank_enabled']         = true;
 		$current['withdrawals']['store_credit_enabled'] = false;
-		$minimums                                       = $this->parse_minimum_lines( self::post( 'minimums' ) );
-		foreach ( array(
-			'bank'         => 'bank_minimum',
-			'store_credit' => 'credit_minimum',
-		) as $method => $field ) {
-			$minimum = trim( self::post( $field ) );
-			if ( '' !== $minimum ) {
-				$minimums[ $currency ][ $method ] = $minimum;
-			}
+		$minimums                                       = $this->parse_bank_minimum_lines( self::post( 'minimums' ), (array) $current['withdrawals']['minimums'], $currency );
+		$minimum                                        = trim( self::post( 'bank_minimum' ) );
+		if ( '' !== $minimum ) {
+			$minimums[ $currency ]['bank'] = $minimum;
 		}
 		$current['withdrawals']['minimums']         = $minimums;
 		$current['privacy']['click_retention_days'] = absint( self::post( 'click_retention_days' ) );
@@ -440,10 +472,10 @@ elseif ( 'suspended' === $row['status'] ) :
 			<?php else : ?>
 			<table class="wp-list-table widefat striped"><thead><tr>
 				<th><?php esc_html_e( 'Affiliate', 'promoguard-for-woocommerce' ); ?></th>
-				<th><?php esc_html_e( 'Still being confirmed', 'promoguard-for-woocommerce' ); ?></th>
-				<th><?php esc_html_e( 'In store-credit wallet', 'promoguard-for-woocommerce' ); ?></th>
-				<th><?php esc_html_e( 'Owed in cash', 'promoguard-for-woocommerce' ); ?></th>
-				<th><?php esc_html_e( 'Paid by bank', 'promoguard-for-woocommerce' ); ?></th>
+				<th><?php esc_html_e( 'Waiting', 'promoguard-for-woocommerce' ); ?><br><span class="pg-help"><?php esc_html_e( 'Orders not settled yet. Cannot be spent or paid.', 'promoguard-for-woocommerce' ); ?></span></th>
+				<th><?php esc_html_e( 'Store credit', 'promoguard-for-woocommerce' ); ?><br><span class="pg-help"><?php esc_html_e( 'In their wallet. They can spend it in your shop now.', 'promoguard-for-woocommerce' ); ?></span></th>
+				<th><?php esc_html_e( 'Cash you owe', 'promoguard-for-woocommerce' ); ?><br><span class="pg-help"><?php esc_html_e( 'Not store credit. You pay this by bank.', 'promoguard-for-woocommerce' ); ?></span></th>
+				<th><?php esc_html_e( 'Already paid by bank', 'promoguard-for-woocommerce' ); ?><br><span class="pg-help"><?php esc_html_e( 'Total you have sent them so far.', 'promoguard-for-woocommerce' ); ?></span></th>
 				<th><?php esc_html_e( 'Actions', 'promoguard-for-woocommerce' ); ?></th>
 			</tr></thead><tbody>
 				<?php foreach ( $rows as $row ) : ?>
@@ -454,15 +486,15 @@ elseif ( 'suspended' === $row['status'] ) :
 							<br><span class="pg-badge"><?php esc_html_e( 'Suspended', 'promoguard-for-woocommerce' ); ?></span>
 						<?php endif; ?>
 					</td>
-					<td data-label="<?php esc_attr_e( 'Still being confirmed', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( $money( (string) $row['pending_amount'], $code ) ); ?></td>
-					<td data-label="<?php esc_attr_e( 'In store-credit wallet', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( $money( (string) $row['wallet_amount'], $code ) ); ?></td>
-					<td data-label="<?php esc_attr_e( 'Owed in cash', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( $money( (string) $row['available_amount'], $code ) ); ?>
+					<td data-label="<?php esc_attr_e( 'Waiting (not settled yet)', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( $money( (string) $row['pending_amount'], $code ) ); ?></td>
+					<td data-label="<?php esc_attr_e( 'Store credit in their wallet', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( $money( (string) $row['wallet_amount'], $code ) ); ?></td>
+					<td data-label="<?php esc_attr_e( 'Cash you owe (pay by bank)', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( $money( (string) $row['available_amount'], $code ) ); ?>
 						<?php if ( (float) $row['reserved_amount'] > 0 ) : ?>
 							<?php /* translators: %s: amount reserved for an open payout request. */ ?>
 							<br><span class="pg-help"><?php echo esc_html( sprintf( __( '+ %s in an open payout request', 'promoguard-for-woocommerce' ), $money( (string) $row['reserved_amount'], $code ) ) ); ?></span>
 						<?php endif; ?>
 					</td>
-					<td data-label="<?php esc_attr_e( 'Paid by bank', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( $money( (string) $row['settled_bank_amount'], $code ) ); ?></td>
+					<td data-label="<?php esc_attr_e( 'Already paid by bank', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( $money( (string) $row['settled_bank_amount'], $code ) ); ?></td>
 					<td data-label="<?php esc_attr_e( 'Actions', 'promoguard-for-woocommerce' ); ?>">
 						<?php if ( $can_view && $row['has_payout_details'] ) : ?>
 							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="pg-inline-form"><?php $this->form_security( 'view_payout_details' ); ?><input type="hidden" name="uuid" value="<?php echo esc_attr( (string) $row['uuid'] ); ?>"><button class="button-link" type="submit"><?php esc_html_e( 'View payout details', 'promoguard-for-woocommerce' ); ?></button></form>
@@ -477,12 +509,12 @@ elseif ( 'suspended' === $row['status'] ) :
 								<p><label for="pg-move-<?php echo esc_attr( (string) $row['uuid'] ); ?>"><?php esc_html_e( 'What do you want to do?', 'promoguard-for-woocommerce' ); ?></label>
 								<select id="pg-move-<?php echo esc_attr( (string) $row['uuid'] ); ?>" name="move">
 									<?php if ( $can_bank ) : ?>
-									<option value="bank_from_wallet"><?php esc_html_e( 'I paid them by bank — take it from their wallet', 'promoguard-for-woocommerce' ); ?></option>
+									<option value="bank_from_wallet"><?php esc_html_e( 'I paid them by bank — take it from their store-credit wallet', 'promoguard-for-woocommerce' ); ?></option>
 									<option value="bank_from_cash"><?php esc_html_e( 'I paid them by bank — take it from cash owed', 'promoguard-for-woocommerce' ); ?></option>
 									<?php endif; ?>
 									<?php if ( $can_move ) : ?>
-									<option value="wallet_to_cash"><?php esc_html_e( 'Move wallet credit to cash owed', 'promoguard-for-woocommerce' ); ?></option>
-									<option value="cash_to_wallet"><?php esc_html_e( 'Move cash owed into their wallet', 'promoguard-for-woocommerce' ); ?></option>
+									<option value="wallet_to_cash"><?php esc_html_e( 'Move store credit from their wallet to cash owed', 'promoguard-for-woocommerce' ); ?></option>
+									<option value="cash_to_wallet"><?php esc_html_e( 'Move cash owed into their wallet as store credit', 'promoguard-for-woocommerce' ); ?></option>
 									<?php endif; ?>
 								</select></p>
 								<?php /* translators: %s: currency code. */ ?>
@@ -529,11 +561,25 @@ elseif ( 'suspended' === $row['status'] ) :
 		$affiliate = AffiliateRepository::from_wordpress()->by_uuid( $affiliate_uuid );
 		if ( ! $affiliate ) {
 			throw new \RuntimeException( 'Affiliate not found.' ); }
-		$data  = \PromoGuard\Affiliate\BankAccountRepository::from_wordpress()->decrypted( (int) $affiliate['id'] );
-		$title = __( 'Payout details', 'promoguard-for-woocommerce' );
-		$html  = '<h1>' . esc_html( $title ) . '</h1><p>' . esc_html__( 'Sensitive data. Use only to send this affiliate a payment and do not copy it into notes.', 'promoguard-for-woocommerce' ) . '</p><dl>';
-		foreach ( array( 'country', 'bank_name', 'beneficiary_name', 'account_identifier', 'routing_code', 'swift_bic', 'note' ) as $key ) {
-			$html .= '<dt><strong>' . esc_html( ucwords( str_replace( '_', ' ', $key ) ) ) . '</strong></dt><dd>' . esc_html( (string) ( $data[ $key ] ?? '' ) ) . '</dd>'; }
+		$data   = \PromoGuard\Affiliate\BankAccountRepository::from_wordpress()->decrypted( (int) $affiliate['id'] );
+		$title  = __( 'Payout details', 'promoguard-for-woocommerce' );
+		$html   = '<h1>' . esc_html( $title ) . '</h1><p>' . esc_html__( 'Sensitive data. Use only to send this affiliate a payment and do not copy it into notes.', 'promoguard-for-woocommerce' ) . '</p><dl>';
+		$labels = array(
+			'beneficiary_name'   => __( 'Account holder name', 'promoguard-for-woocommerce' ),
+			'bank_name'          => __( 'Bank', 'promoguard-for-woocommerce' ),
+			'country'            => __( 'Country', 'promoguard-for-woocommerce' ),
+			'account_identifier' => __( 'Account number or IBAN', 'promoguard-for-woocommerce' ),
+			'routing_code'       => __( 'Sort code or routing number', 'promoguard-for-woocommerce' ),
+			'swift_bic'          => __( 'SWIFT / BIC (international transfers)', 'promoguard-for-woocommerce' ),
+			'note'               => __( 'Note from the affiliate', 'promoguard-for-woocommerce' ),
+		);
+		$html  .= '<dt><strong>' . esc_html__( 'Affiliate', 'promoguard-for-woocommerce' ) . '</strong></dt><dd>' . esc_html( (string) ( get_userdata( (int) $affiliate['wp_user_id'] )->display_name ?? '' ) ) . '</dd>';
+		foreach ( $labels as $key => $label ) {
+			$value = trim( (string) ( $data[ $key ] ?? '' ) );
+			if ( '' === $value ) {
+				continue;
+			}
+			$html .= '<dt><strong>' . esc_html( $label ) . '</strong></dt><dd>' . esc_html( $value ) . '</dd>'; }
 		$html .= '</dl><p><a class="button" href="' . esc_url( $this->page_url() ) . '">' . esc_html__( 'Return to affiliates', 'promoguard-for-woocommerce' ) . '</a></p>';
 		wp_die( $html, esc_html( $title ), array( 'response' => 200 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every dynamic value is escaped above.
 	}
@@ -619,13 +665,15 @@ elseif ( 'suspended' === $row['status'] ) :
 			$lines[] = $key . '=' . $value;
 		} return implode( "\n", $lines ); }
 	/** @param array<string, mixed> $minimums Withdrawal minimum map. */
-	private function minimum_lines( array $minimums ): string {
+	private function bank_minimum_lines( array $minimums ): string {
 		$lines = array();
 		foreach ( $minimums as $currency => $methods ) {
-			foreach ( $methods as $method => $amount ) {
-				$lines[] = $currency . ',' . $method . '=' . $amount;
+			if ( isset( $methods['bank'] ) ) {
+				$lines[] = $currency . '=' . $methods['bank'];
 			}
-		} return implode( "\n", $lines ); }
+		}
+		return implode( "\n", $lines );
+	}
 	/** @return array<string, string> */
 	private function parse_map_lines( string $value ): array {
 		$map   = array();
@@ -636,15 +684,38 @@ elseif ( 'suspended' === $row['status'] ) :
 				$map[ strtoupper( $parts[0] ) ] = $parts[1];
 			}
 		} return $map; }
-	/** @return array<string, array<string, string>> */
-	private function parse_minimum_lines( string $value ): array {
-		$map   = array();
+	/**
+	 * Read "EUR=50.00" lines as bank minimums for other currencies.
+	 *
+	 * The older "EUR,bank=50.00" form is still accepted. Minimums the form does
+	 * not show (such as an old store-credit minimum) are kept as they were.
+	 *
+	 * @param array<string, array<string, string>> $stored Saved minimums.
+	 * @return array<string, array<string, string>>
+	 */
+	private function parse_bank_minimum_lines( string $value, array $stored, string $store_currency ): array {
+		$map = array();
+		foreach ( $stored as $code => $methods ) {
+			unset( $methods['bank'] );
+			if ( $code === $store_currency || array() !== $methods ) {
+				$map[ $code ] = $methods;
+			}
+		}
+		if ( isset( $stored[ $store_currency ]['bank'] ) ) {
+			$map[ $store_currency ]['bank'] = $stored[ $store_currency ]['bank'];
+		}
 		$lines = preg_split( '/\R/', $value );
 		foreach ( is_array( $lines ) ? $lines : array() as $line ) {
-			$parts    = array_map( 'trim', explode( '=', $line, 2 ) );
-			$identity = 2 === count( $parts ) ? array_map( 'trim', explode( ',', $parts[0], 2 ) ) : array();
-			if ( 2 === count( $identity ) ) {
-				$map[ strtoupper( $identity[0] ) ][ sanitize_key( $identity[1] ) ] = $parts[1];
+			$parts = array_map( 'trim', explode( '=', $line, 2 ) );
+			if ( 2 !== count( $parts ) || '' === $parts[0] ) {
+				continue;
 			}
-		} return $map; }
+			$identity = array_map( 'trim', explode( ',', $parts[0], 2 ) );
+			$method   = isset( $identity[1] ) ? sanitize_key( $identity[1] ) : 'bank';
+			if ( 'bank' === $method ) {
+				$map[ strtoupper( $identity[0] ) ]['bank'] = $parts[1];
+			}
+		}
+		return array_filter( $map );
+	}
 }

@@ -137,6 +137,9 @@ final class Settings {
 		return 'wallet' === self::current()['withdrawals']['payout_mode'];
 	}
 
+	/** The original generic email body, recognised so it can be upgraded. */
+	private const LEGACY_EMAIL_BODY = "Hello {affiliate_name},\n\nYour affiliate program update: {event}.\n\n{site_name}";
+
 	/** Default withdrawal minimums used when the administrator leaves a field blank. */
 	public const DEFAULT_MINIMUMS = array(
 		'bank'         => '50',
@@ -376,9 +379,11 @@ final class Settings {
 			$result[ $event ] = array(
 				'enabled' => true,
 				'subject' => ucwords( str_replace( '_', ' ', $event ) ),
-				'body'    => "Hello {affiliate_name},\n\nYour affiliate program update: {event}.\n\n{site_name}",
+				'body'    => self::LEGACY_EMAIL_BODY,
 			);
 		}
+		$result['bank_profile_changed']['subject'] = 'Your payout details were changed';
+		$result['bank_profile_changed']['body']    = "Hello {affiliate_name},\n\nThe payout details on your {site_name} affiliate account were just added or changed.\n\nIf this was you, there is nothing else to do.\n\nIf it was not you, reply to this email or contact us straight away so we can secure your account and stop any payment.\n\n{site_name}";
 		return $result;
 	}
 
@@ -387,7 +392,11 @@ final class Settings {
 		$input  = is_array( $input ) ? $input : array();
 		$result = array();
 		foreach ( self::default_emails() as $event => $default ) {
-			$row              = is_array( $input[ $event ] ?? null ) ? $input[ $event ] : array();
+			$row = is_array( $input[ $event ] ?? null ) ? $input[ $event ] : array();
+			// Sites that saved the old generic wording get the clearer default for this alert.
+			if ( 'bank_profile_changed' === $event && is_string( $row['body'] ?? null ) && self::LEGACY_EMAIL_BODY === str_replace( "\r\n", "\n", trim( $row['body'] ) ) ) {
+				unset( $row['subject'], $row['body'] );
+			}
 			$result[ $event ] = array(
 				'enabled' => self::boolean( $row['enabled'] ?? $default['enabled'] ),
 				'subject' => mb_substr( sanitize_text_field( (string) ( $row['subject'] ?? $default['subject'] ) ), 0, 180 ),

@@ -18,6 +18,28 @@ $status_labels    = array(
 	'rejected'  => __( 'Not approved', 'promoguard-for-woocommerce' ),
 	'refunded'  => __( 'Refunded', 'promoguard-for-woocommerce' ),
 );
+
+/*
+ * Turn a GMT release time into "on 6 January (in 9 days)" in the store's timezone.
+ * Days are counted by calendar date so "tomorrow" means tomorrow, not 24 hours.
+ */
+$release_when = static function ( string $gmt ): string {
+	$day   = get_date_from_gmt( $gmt, 'Y-m-d' );
+	$today = current_time( 'Y-m-d' );
+	$days  = (int) round( ( strtotime( $day ) - strtotime( $today ) ) / DAY_IN_SECONDS );
+	$date  = get_date_from_gmt( $gmt, (string) get_option( 'date_format' ) );
+	if ( $days <= 0 ) {
+		return __( 'any moment now', 'promoguard-for-woocommerce' );
+	}
+	if ( 1 === $days ) {
+		/* translators: %s: date. */
+		return sprintf( __( 'tomorrow, %s', 'promoguard-for-woocommerce' ), $date );
+	}
+	/* translators: 1: date, 2: number of days. */
+	return sprintf( _n( 'on %1$s (in %2$d day)', 'on %1$s (in %2$d days)', $days, 'promoguard-for-woocommerce' ), $date, $days );
+};
+$release_days = (int) $settings['commission']['release_days'];
+$next_release = is_array( $dashboard ) ? ( $dashboard['next_release'] ?? null ) : null;
 // Pending applicants may join instantly once the store stops requiring approval.
 $can_join        = 'none' === $affiliate_status || 'rejected' === $affiliate_status || ( 'pending' === $affiliate_status && ! $needs_review && empty( $was_rejected ) );
 $commission_text = 'percent' === $settings['commission']['type']
@@ -92,7 +114,23 @@ elseif ( ! $program_enabled ) :
 					}
 					?>
 					<div><span><?php esc_html_e( 'Your wallet', 'promoguard-for-woocommerce' ); ?></span><strong><?php echo wp_kses_post( wc_price( $balance, array( 'currency' => $code ) ) ); ?></strong><small><?php esc_html_e( 'Spend it on anything in the shop. It is applied at checkout.', 'promoguard-for-woocommerce' ); ?></small></div>
-					<div><span><?php esc_html_e( 'On the way', 'promoguard-for-woocommerce' ); ?></span><strong><?php echo wp_kses_post( wc_price( $pending, array( 'currency' => $code ) ) ); ?></strong><small><?php esc_html_e( 'Earnings from recent orders. They join your wallet once the order is confirmed.', 'promoguard-for-woocommerce' ); ?></small></div>
+					<div><span><?php esc_html_e( 'On the way', 'promoguard-for-woocommerce' ); ?></span><strong><?php echo wp_kses_post( wc_price( $pending, array( 'currency' => $code ) ) ); ?></strong><small>
+					<?php
+					if ( is_array( $next_release ) && $next_release['currency'] === $code ) {
+						/* translators: 1: amount, 2: when, for example "on 6 January (in 9 days)". */
+						echo wp_kses_post( sprintf( __( 'Next %1$s lands in your wallet %2$s.', 'promoguard-for-woocommerce' ), wc_price( $next_release['amount'], array( 'currency' => $code ) ), esc_html( $release_when( $next_release['at'] ) ) ) );
+					} elseif ( (float) $pending > 0 ) {
+						echo esc_html(
+							0 === $release_days
+								? __( 'Earnings join your wallet as soon as the order is completed.', 'promoguard-for-woocommerce' )
+								/* translators: %d: number of days. */
+								: sprintf( _n( 'Earnings join your wallet %d day after the order is completed.', 'Earnings join your wallet %d days after the order is completed.', $release_days, 'promoguard-for-woocommerce' ), $release_days )
+						);
+					} else {
+						esc_html_e( 'Earnings from new orders show here until they join your wallet.', 'promoguard-for-woocommerce' );
+					}
+					?>
+					</small></div>
 				<?php endforeach; ?>
 				</div>
 			<?php elseif ( $dashboard['accounts'] ) : ?>
@@ -112,6 +150,10 @@ elseif ( ! $program_enabled ) :
 					</tr>
 				<?php endforeach; ?>
 				</tbody></table></div>
+				<?php if ( is_array( $next_release ) ) : ?>
+					<?php /* translators: 1: amount, 2: when, for example "on 6 January (in 9 days)". */ ?>
+				<p class="promoguard-affiliate__next"><?php echo wp_kses_post( sprintf( __( 'Next %1$s is ready to pay out %2$s.', 'promoguard-for-woocommerce' ), wc_price( $next_release['amount'], array( 'currency' => $next_release['currency'] ) ), esc_html( $release_when( $next_release['at'] ) ) ) ); ?></p>
+				<?php endif; ?>
 			<?php else : ?>
 				<p class="promoguard-affiliate__empty"><?php esc_html_e( 'No earnings yet. Share your referral link to get started.', 'promoguard-for-woocommerce' ); ?></p>
 			<?php endif; ?>
@@ -238,7 +280,23 @@ elseif ( ! $program_enabled ) :
 				<?php
 				foreach ( $commissions['items'] as $row ) :
 					?>
-			<tr><td data-label="<?php esc_attr_e( 'Order', 'promoguard-for-woocommerce' ); ?>">#<?php echo esc_html( $row['order_id'] ); ?></td><td data-label="<?php esc_attr_e( 'Date', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( get_date_from_gmt( $row['created_at_gmt'], get_option( 'date_format' ) ) ); ?></td><td data-label="<?php esc_attr_e( 'Amount', 'promoguard-for-woocommerce' ); ?>"><?php echo wp_kses_post( wc_price( $row['current_amount'], array( 'currency' => $row['currency'] ) ) ); ?></td><td data-label="<?php esc_attr_e( 'Status', 'promoguard-for-woocommerce' ); ?>"><span class="promoguard-affiliate__status promoguard-affiliate__status--<?php echo esc_attr( $row['status'] ); ?>"><?php echo esc_html( $status_labels[ $row['status'] ] ?? ucfirst( (string) $row['status'] ) ); ?></span></td></tr><?php endforeach; ?></tbody></table></div>
+			<tr><td data-label="<?php esc_attr_e( 'Order', 'promoguard-for-woocommerce' ); ?>">#<?php echo esc_html( $row['order_id'] ); ?></td><td data-label="<?php esc_attr_e( 'Date', 'promoguard-for-woocommerce' ); ?>"><?php echo esc_html( get_date_from_gmt( $row['created_at_gmt'], get_option( 'date_format' ) ) ); ?></td><td data-label="<?php esc_attr_e( 'Amount', 'promoguard-for-woocommerce' ); ?>"><?php echo wp_kses_post( wc_price( $row['current_amount'], array( 'currency' => $row['currency'] ) ) ); ?></td><td data-label="<?php esc_attr_e( 'Status', 'promoguard-for-woocommerce' ); ?>"><span class="promoguard-affiliate__status promoguard-affiliate__status--<?php echo esc_attr( $row['status'] ); ?>"><?php echo esc_html( $status_labels[ $row['status'] ] ?? ucfirst( (string) $row['status'] ) ); ?></span>
+					<?php
+					if ( 'pending' === $row['status'] ) :
+						if ( ! empty( $row['release_at_gmt'] ) ) {
+							$waiting = $wallet_mode
+							/* translators: %s: when, for example "on 6 January (in 9 days)". */
+							? sprintf( __( 'Lands in your wallet %s', 'promoguard-for-woocommerce' ), $release_when( (string) $row['release_at_gmt'] ) )
+							/* translators: %s: when, for example "on 6 January (in 9 days)". */
+							: sprintf( __( 'Ready to pay out %s', 'promoguard-for-woocommerce' ), $release_when( (string) $row['release_at_gmt'] ) );
+						} elseif ( 'awaiting' === ( $row['review_status'] ?? '' ) ) {
+							$waiting = __( 'Waiting for the store to approve it', 'promoguard-for-woocommerce' );
+						} else {
+							$waiting = __( 'Waiting for the order to be completed', 'promoguard-for-woocommerce' );
+						}
+						?>
+					<small class="promoguard-affiliate__when"><?php echo esc_html( $waiting ); ?></small>
+					<?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div>
 				<?php
 else :
 	?>
