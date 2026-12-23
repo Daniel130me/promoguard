@@ -65,7 +65,7 @@ final class WithdrawalService {
 			if ( ! empty( $account['open_withdrawal_id'] ) ) {
 				throw new RuntimeException( 'Finish the existing withdrawal for this currency before requesting another.' ); }
 			if ( Money::compare( (string) $account['available_amount'], $amount ) < 0 ) {
-				throw new RuntimeException( 'The requested amount exceeds available earnings.' ); }
+				throw new RuntimeException( 'That is more than your available balance.' ); }
 			$now   = current_time( 'mysql', true );
 			$data  = array(
 				'uuid'             => $uuid,

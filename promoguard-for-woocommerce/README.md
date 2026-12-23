@@ -3,9 +3,10 @@
 PromoGuard groups native WooCommerce coupons into campaigns and applies shared
 customer eligibility rules across every coupon in a campaign.
 
-Version `0.5.0` adds a native affiliate program with signed attribution,
-currency-safe commissions, manual bank-transfer withdrawals, and atomic
-store-credit conversion. No payment gateway is connected.
+Version `0.6.0` adds affiliate payout modes: a store-credit wallet that fills
+automatically from earnings, or bank withdrawals that the store pays manually.
+Setup is a single switch with one-click joining. No payment gateway is
+connected.
 Test every update on staging before installing it on a production store.
 
 ## Development requirements

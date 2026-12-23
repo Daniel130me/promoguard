@@ -161,9 +161,9 @@ final class AffiliatePage {
 					<label class="pg-mode"><input type="radio" name="payout_mode" value="wallet" <?php checked( $wallet ); ?>> <strong><?php esc_html_e( 'Store credit wallet', 'promoguard-for-woocommerce' ); ?></strong>
 					<span class="pg-help"><?php esc_html_e( 'Earnings go straight into the customer\'s store-credit wallet to spend in your shop. Affiliates see their wallet balance only; there is no withdraw button. You can still pay any of it by bank from Affiliate balances below.', 'promoguard-for-woocommerce' ); ?></span></label>
 					<label class="pg-mode"><input type="radio" name="payout_mode" value="withdraw" <?php checked( ! $wallet ); ?>> <strong><?php esc_html_e( 'Bank withdrawals', 'promoguard-for-woocommerce' ); ?></strong>
-					<span class="pg-help"><?php esc_html_e( 'Affiliates see a "Request payout" form. You send the bank transfer yourself, then click "Mark paid" and add the transfer reference. Bank details are stored encrypted.', 'promoguard-for-woocommerce' ); ?></span>
+					<span class="pg-help"><?php esc_html_e( 'Affiliates see a "Request payout" form. You send the bank transfer yourself, then click "Mark paid" and add the transfer reference. Bank details are stored encrypted.', 'promoguard-for-woocommerce' ); ?></span></label>
 					<?php /* translators: %s: currency code. */ ?>
-					<span class="pg-sub"><label for="pg-bank-minimum"><?php printf( esc_html__( 'Smallest payout an affiliate can request (%s)', 'promoguard-for-woocommerce' ), esc_html( $currency ) ); ?></label><input id="pg-bank-minimum" name="bank_minimum" type="number" min="0.01" step="0.01" value="<?php echo esc_attr( $base_bank ); ?>"></span></label>
+					<p class="pg-sub"><label for="pg-bank-minimum"><?php printf( esc_html__( 'Smallest payout an affiliate can request in bank mode (%s)', 'promoguard-for-woocommerce' ), esc_html( $currency ) ); ?></label><input id="pg-bank-minimum" name="bank_minimum" type="number" min="0.01" step="0.01" value="<?php echo esc_attr( $base_bank ); ?>"></p>
 				</fieldset>
 
 				<details class="pg-advanced"><summary><strong><?php esc_html_e( 'Affiliate terms', 'promoguard-for-woocommerce' ); ?></strong> <span class="pg-help"><?php esc_html_e( '— standard terms are already filled in. Edit them only if you want to.', 'promoguard-for-woocommerce' ); ?></span></summary>

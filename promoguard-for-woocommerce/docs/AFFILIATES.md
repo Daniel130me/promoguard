@@ -1,6 +1,6 @@
 # Affiliate program
 
-PromoGuard 0.5.0 includes a first-party affiliate program. It does not depend on
+PromoGuard includes a first-party affiliate program. It does not depend on
 Refmora at runtime, import Refmora records, call a payment gateway, or transmit
 affiliate data to an external service.
 
