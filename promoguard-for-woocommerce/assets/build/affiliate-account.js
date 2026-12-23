@@ -8,11 +8,15 @@
 		const button = event.target instanceof Element ? event.target.closest( '[data-promoguard-copy]' ) : null;
 		if ( ! button ) return;
 		const input = document.getElementById( button.dataset.promoguardCopy );
-		const feedback = root.querySelector( '.promoguard-affiliate__feedback' );
+		const scope = button.closest( '[data-promoguard-copy-scope]' ) || root;
+		const feedback = scope.querySelector( '.promoguard-affiliate__feedback' );
 		if ( ! input ) return;
 		try {
 			await navigator.clipboard.writeText( input.value );
-			if ( feedback ) feedback.textContent = 'Referral link copied.';
+			if ( feedback ) feedback.textContent = 'Link copied. Paste it anywhere to share.';
+			const label = button.textContent;
+			button.textContent = 'Copied!';
+			window.setTimeout( () => { button.textContent = label; }, 2000 );
 		} catch ( error ) {
 			input.select();
 			document.execCommand( 'copy' );

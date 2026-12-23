@@ -72,7 +72,8 @@ final class CommissionService {
 						$commission['current_amount'] = '0';
 						$commission['status']         = 'rejected';
 					} else {
-						$this->ledger->apply_locked( $account, 'commission_created', 'affiliate_commission', 'commission:' . $commission['uuid'] . ':create', array( 'pending' => $target ), __( 'Affiliate commission created.', 'promoguard-for-woocommerce' ) );
+						// Keep the returned balances: a same-request release must see this pending amount.
+						$account = $this->ledger->apply_locked( $account, 'commission_created', 'affiliate_commission', 'commission:' . $commission['uuid'] . ':create', array( 'pending' => $target ), __( 'Affiliate commission created.', 'promoguard-for-woocommerce' ) )['account'];
 					}
 				}
 			}

@@ -88,8 +88,11 @@ function createArchive() {
 		const archiveArgument = normalized( relative( root, archivePath ) );
 		const workArgument = normalized( relative( root, workDirectory ) );
 
+		// Use Windows' bsdtar, which writes real ZIP files for a .zip name. Git
+		// Bash puts GNU tar first on PATH, and GNU tar would write a tar file.
+		const systemTar = join( process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe' );
 		execFileSync(
-			'tar.exe',
+			existsSync( systemTar ) ? systemTar : 'tar.exe',
 			[ '-a', '-c', '-f', archiveArgument, '-C', workArgument, slug ],
 			{
 				cwd: root,

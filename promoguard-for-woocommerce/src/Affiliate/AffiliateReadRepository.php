@@ -27,12 +27,36 @@ final class AffiliateReadRepository {
 	public function dashboard( array $affiliate, array $pages ): array {
 		$id = (int) $affiliate['id'];
 		return array(
-			'accounts'    => $this->ledger->accounts( $id ),
-			'totals'      => $this->totals( $id ),
-			'top_links'   => $this->top_links( $id ),
-			'commissions' => $this->commissions( $id, max( 1, (int) ( $pages['commissions'] ?? 1 ) ) ),
-			'withdrawals' => $this->withdrawals( $id, max( 1, (int) ( $pages['withdrawals'] ?? 1 ) ) ),
-			'customers'   => $this->customers( $id, max( 1, (int) ( $pages['customers'] ?? 1 ) ) ),
+			'accounts'     => $this->ledger->accounts( $id ),
+			'totals'       => $this->totals( $id ),
+			'top_links'    => $this->top_links( $id ),
+			'commissions'  => $this->commissions( $id, max( 1, (int) ( $pages['commissions'] ?? 1 ) ) ),
+			'withdrawals'  => $this->withdrawals( $id, max( 1, (int) ( $pages['withdrawals'] ?? 1 ) ) ),
+			'customers'    => $this->customers( $id, max( 1, (int) ( $pages['customers'] ?? 1 ) ) ),
+			'next_release' => $this->next_release( $id ),
+		);
+	}
+
+	/**
+	 * The earliest scheduled release: its date and everything due on that day.
+	 *
+	 * @return array{at: string, amount: string, currency: string}|null
+	 */
+	private function next_release( int $affiliate_id ): ?array {
+		global $wpdb;
+		$table = $this->tables->affiliate_commissions();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Indexed owned lookup.
+		$first = $wpdb->get_row( $wpdb->prepare( "SELECT release_at_gmt, currency FROM %i WHERE affiliate_id=%d AND status='pending' AND release_at_gmt IS NOT NULL ORDER BY release_at_gmt ASC LIMIT 1", $table, $affiliate_id ), ARRAY_A );
+		if ( ! is_array( $first ) ) {
+			return null;
+		}
+		$day = substr( (string) $first['release_at_gmt'], 0, 10 );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Indexed owned aggregate.
+		$amount = $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(current_amount),0) FROM %i WHERE affiliate_id=%d AND status='pending' AND currency=%s AND release_at_gmt >= %s AND release_at_gmt < %s", $table, $affiliate_id, $first['currency'], $day . ' 00:00:00', gmdate( 'Y-m-d', (int) strtotime( $day . ' +1 day' ) ) . ' 00:00:00' ) );
+		return array(
+			'at'       => (string) $first['release_at_gmt'],
+			'amount'   => (string) $amount,
+			'currency' => (string) $first['currency'],
 		);
 	}
 
@@ -75,7 +99,7 @@ final class AffiliateReadRepository {
 		$page   = min( $page, max( 1, (int) ceil( $total / self::PAGE_SIZE ) ) );
 		$offset = ( $page - 1 ) * self::PAGE_SIZE;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded owned history page.
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT uuid,order_id,currency,original_amount,current_amount,status,review_status,created_at_gmt FROM %i WHERE affiliate_id=%d ORDER BY id DESC LIMIT %d OFFSET %d', $table, $affiliate_id, self::PAGE_SIZE, $offset ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT uuid,order_id,currency,original_amount,current_amount,status,review_status,release_at_gmt,created_at_gmt FROM %i WHERE affiliate_id=%d ORDER BY id DESC LIMIT %d OFFSET %d', $table, $affiliate_id, self::PAGE_SIZE, $offset ), ARRAY_A );
 		$rows = is_array( $rows ) ? $rows : array();
 		return array(
 			'items' => $rows,

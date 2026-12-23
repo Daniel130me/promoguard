@@ -25,13 +25,13 @@ final class Settings {
 	public static function defaults(): array {
 		return array(
 			'schema_version' => self::SCHEMA_VERSION,
-			'enabled'        => false,
-			'setup_complete' => false,
+			'enabled'        => true,
+			'setup_complete' => true,
 			'program'        => array(
-				'approval_required'       => true,
+				'approval_required'       => false,
 				'terms_content'           => '',
-				'application_url_enabled' => true,
-				'promotion_plan_enabled'  => true,
+				'application_url_enabled' => false,
+				'promotion_plan_enabled'  => false,
 			),
 			'tracking'       => array(
 				'parameter'                 => 'pg_ref',
@@ -50,6 +50,7 @@ final class Settings {
 				'release_days'        => 14,
 			),
 			'withdrawals'    => array(
+				'payout_mode'          => 'wallet',
 				'bank_enabled'         => true,
 				'store_credit_enabled' => true,
 				'minimums'             => array(),
@@ -77,7 +78,9 @@ final class Settings {
 		try {
 			$settings = self::sanitize( $merged, false );
 		} catch ( InvalidArgumentException ) {
-			$settings = self::defaults();
+			// Unreadable stored settings must never switch a program on by themselves.
+			$settings            = self::defaults();
+			$settings['enabled'] = false;
 		}
 
 		/**
@@ -121,10 +124,55 @@ final class Settings {
 		return $settings;
 	}
 
-	/** Whether new applications, tracking, and attribution are enabled. */
+	/** Whether new enrollments, tracking, and attribution are enabled. */
 	public static function enabled(): bool {
-		$settings = self::current();
-		return true === $settings['enabled'] && true === $settings['setup_complete'];
+		return true === self::current()['enabled'];
+	}
+
+	/**
+	 * Whether earnings go straight into the customer's store-credit wallet.
+	 * In wallet mode affiliates never request withdrawals; staff pay out privately.
+	 */
+	public static function wallet_mode(): bool {
+		return 'wallet' === self::current()['withdrawals']['payout_mode'];
+	}
+
+	/** The original generic email body, recognised so it can be upgraded. */
+	private const LEGACY_EMAIL_BODY = "Hello {affiliate_name},\n\nYour affiliate program update: {event}.\n\n{site_name}";
+
+	/** Default withdrawal minimums used when the administrator leaves a field blank. */
+	public const DEFAULT_MINIMUMS = array(
+		'bank'         => '50',
+		'store_credit' => '1',
+	);
+
+	/** Ready-to-use affiliate terms so the program can launch without legal drafting. */
+	public static function default_terms( ?string $payout_mode = null ): string {
+		$wallet = 'wallet' === ( $payout_mode ?? self::current()['withdrawals']['payout_mode'] );
+		return implode(
+			"\n\n",
+			array(
+				__( 'By joining our affiliate program you agree to these terms.', 'promoguard-for-woocommerce' ),
+				__( '1. How you earn. You earn a commission when someone buys from our store after visiting through your personal referral link. Commissions are calculated on the product total after discounts, excluding tax and shipping.', 'promoguard-for-woocommerce' ),
+				$wallet
+					? __( '2. When earnings reach your wallet. A commission starts as pending. It is added to your store-credit wallet after the order is completed and any waiting period has passed. Cancelled, failed, or refunded orders do not earn a commission, and refunds reduce future earnings.', 'promoguard-for-woocommerce' )
+					: __( '2. When earnings are available. A commission starts as pending. It becomes available to withdraw after the order is completed and any waiting period has passed. Cancelled, failed, or refunded orders do not earn a commission, and refunds reduce earnings already recorded.', 'promoguard-for-woocommerce' ),
+				__( '3. Fair promotion. You may not refer yourself, use misleading claims, send spam, bid on our brand name in paid ads, or use any method that fakes clicks or orders. We may withhold commissions earned this way and suspend the account.', 'promoguard-for-woocommerce' ),
+				$wallet
+					? __( '4. Your wallet. Earnings are store credit you can spend on anything in our shop. Store credit is applied at checkout and cannot be exchanged for cash.', 'promoguard-for-woocommerce' )
+					: __( '4. Payouts. You can request a payout by bank transfer once you reach the minimum amount shown in your affiliate area. Transfers are sent manually by our team.', 'promoguard-for-woocommerce' ),
+				__( '5. Changes. We may update these terms or commission rates, or end the program at any time. Changes apply to new orders only; commissions already earned under earlier rules are honored.', 'promoguard-for-woocommerce' ),
+			)
+		);
+	}
+
+	/**
+	 * Effective affiliate terms: the administrator's text, or the built-in default
+	 * when none was written. Call after init so the default is translated.
+	 */
+	public static function terms(): string {
+		$terms = (string) self::current()['program']['terms_content'];
+		return '' === trim( wp_strip_all_tags( $terms ) ) ? self::default_terms() : $terms;
 	}
 
 	/** Resolve a method/currency minimum, or null when that currency is unavailable. */
@@ -154,11 +202,11 @@ final class Settings {
 		$parameter = self::slug( (string) ( $tracking['parameter'] ?? $defaults['tracking']['parameter'] ), 'pg_ref' );
 		$endpoint  = self::slug( (string) ( $tracking['account_slug'] ?? $defaults['tracking']['account_slug'] ), 'affiliate-area' );
 		if ( $parameter === $endpoint ) {
-			throw new InvalidArgumentException( 'The referral parameter and account endpoint must be different.' );
+			throw new InvalidArgumentException( 'The referral link word and the affiliate area page address must be different.' );
 		}
 
 		$type = in_array( $rules['type'] ?? '', array( 'percent', 'fixed' ), true ) ? $rules['type'] : 'percent';
-		$rate = self::amount( (string) ( $rules['percent_rate'] ?? '10' ), true );
+		$rate = self::amount( (string) ( $rules['percent_rate'] ?? '10' ), true, 'The commission percentage' );
 		if ( 'percent' === $type && Money::compare( $rate, '100' ) > 0 ) {
 			throw new InvalidArgumentException( 'Percentage commissions cannot exceed 100.' );
 		}
@@ -178,7 +226,7 @@ final class Settings {
 			$minimums[ $currency ] = array();
 			foreach ( array( 'bank', 'store_credit' ) as $method ) {
 				if ( isset( $methods[ $method ] ) ) {
-					$minimums[ $currency ][ $method ] = self::amount( (string) $methods[ $method ], false );
+					$minimums[ $currency ][ $method ] = self::amount( (string) $methods[ $method ], false, 'Withdrawal minimums' );
 				}
 			}
 			if ( array() === $minimums[ $currency ] ) {
@@ -186,19 +234,26 @@ final class Settings {
 			}
 		}
 
-		$terms          = wp_kses_post( mb_substr( (string) ( $program['terms_content'] ?? '' ), 0, 50000 ) );
-		$setup_complete = self::boolean( $input['setup_complete'] ?? false );
+		$terms = wp_kses_post( mb_substr( (string) ( $program['terms_content'] ?? '' ), 0, 50000 ) );
+		if ( array() === $statuses ) {
+			$statuses = $defaults['commission']['qualifying_statuses'];
+		}
 		$enabled        = self::boolean( $input['enabled'] ?? false );
+		$payout_mode    = in_array( $payments['payout_mode'] ?? '', array( 'wallet', 'withdraw' ), true ) ? $payments['payout_mode'] : 'wallet';
 		$bank_enabled   = self::boolean( $payments['bank_enabled'] ?? true );
 		$credit_enabled = self::boolean( $payments['store_credit_enabled'] ?? true );
-
-		if ( $require_setup && $setup_complete ) {
-			$base_currency = function_exists( 'get_woocommerce_currency' ) ? strtoupper( (string) get_woocommerce_currency() ) : '';
-			if ( '' === trim( wp_strip_all_tags( $terms ) ) || array() === $statuses ) {
-				throw new InvalidArgumentException( 'Affiliate terms and at least one qualifying order status are required.' );
+		$base_currency  = function_exists( 'get_woocommerce_currency' ) ? strtoupper( (string) get_woocommerce_currency() ) : '';
+		if ( 1 === preg_match( '/^[A-Z]{3}$/', $base_currency ) ) {
+			foreach ( self::DEFAULT_MINIMUMS as $method => $minimum ) {
+				if ( ! isset( $minimums[ $base_currency ][ $method ] ) ) {
+					$minimums[ $base_currency ][ $method ] = $minimum;
+				}
 			}
+		}
+
+		if ( $require_setup && $enabled ) {
 			if ( 'percent' === $type && Money::compare( $rate, '0' ) <= 0 ) {
-				throw new InvalidArgumentException( 'The percentage commission must be greater than zero.' );
+				throw new InvalidArgumentException( 'Enter a commission percentage greater than zero.' );
 			}
 			if ( function_exists( 'wc_get_order_statuses' ) ) {
 				$allowed_statuses = array_map( static fn ( string $status ): string => str_starts_with( $status, 'wc-' ) ? substr( $status, 3 ) : $status, array_keys( wc_get_order_statuses() ) );
@@ -207,23 +262,14 @@ final class Settings {
 				}
 			}
 			if ( 'fixed' === $type && ( ! isset( $fixed_rates[ $base_currency ] ) || Money::compare( $fixed_rates[ $base_currency ], '0' ) <= 0 ) ) {
-				throw new InvalidArgumentException( 'A fixed commission is required for the store currency.' );
+				throw new InvalidArgumentException( 'Enter the fixed commission amount per item.' );
 			}
-			if ( $bank_enabled && ! isset( $minimums[ $base_currency ]['bank'] ) ) {
-				throw new InvalidArgumentException( 'A bank withdrawal minimum is required for the store currency.' );
+			if ( ( $bank_enabled || 'wallet' === $payout_mode ) && ! BankEncryption::available() ) {
+				throw new InvalidArgumentException( 'Bank withdrawals cannot be turned on because this server cannot encrypt bank details. Ask your host to enable the PHP Sodium extension, or offer store credit only for now.' );
 			}
-			if ( $bank_enabled && ! BankEncryption::available() ) {
-				throw new InvalidArgumentException( 'Bank withdrawals require the PHP Sodium extension for authenticated encryption.' );
+			if ( 'withdraw' === $payout_mode && ! $bank_enabled && ! $credit_enabled ) {
+				throw new InvalidArgumentException( 'Turn on at least one way for affiliates to withdraw: store credit or bank transfer.' );
 			}
-			if ( $credit_enabled && ! isset( $minimums[ $base_currency ]['store_credit'] ) ) {
-				throw new InvalidArgumentException( 'A store-credit withdrawal minimum is required for the store currency.' );
-			}
-			if ( ! $bank_enabled && ! $credit_enabled ) {
-				throw new InvalidArgumentException( 'At least one withdrawal method must be enabled.' );
-			}
-		}
-		if ( ! $setup_complete ) {
-			$enabled = false;
 		}
 		$primary_color = sanitize_hex_color( (string) ( $style['primary_color'] ?? '' ) );
 		$accent_color  = sanitize_hex_color( (string) ( $style['accent_color'] ?? '' ) );
@@ -231,12 +277,12 @@ final class Settings {
 		return array(
 			'schema_version' => self::SCHEMA_VERSION,
 			'enabled'        => $enabled,
-			'setup_complete' => $setup_complete,
+			'setup_complete' => true,
 			'program'        => array(
-				'approval_required'       => self::boolean( $program['approval_required'] ?? true ),
+				'approval_required'       => self::boolean( $program['approval_required'] ?? false ),
 				'terms_content'           => $terms,
-				'application_url_enabled' => self::boolean( $program['application_url_enabled'] ?? true ),
-				'promotion_plan_enabled'  => self::boolean( $program['promotion_plan_enabled'] ?? true ),
+				'application_url_enabled' => self::boolean( $program['application_url_enabled'] ?? false ),
+				'promotion_plan_enabled'  => self::boolean( $program['promotion_plan_enabled'] ?? false ),
 			),
 			'tracking'       => array(
 				'parameter'                 => $parameter,
@@ -255,6 +301,7 @@ final class Settings {
 				'release_days'        => $days,
 			),
 			'withdrawals'    => array(
+				'payout_mode'          => $payout_mode,
 				'bank_enabled'         => $bank_enabled,
 				'store_credit_enabled' => $credit_enabled,
 				'minimums'             => $minimums,
@@ -281,10 +328,21 @@ final class Settings {
 		return 1 === preg_match( '/^[a-z][a-z0-9_-]{1,39}$/', $value ) ? $value : $fallback;
 	}
 
-	private static function amount( string $amount, bool $allow_zero ): string {
-		$amount = Money::normalize( $amount );
-		if ( ! $allow_zero && Money::compare( $amount, '0' ) <= 0 ) {
-			throw new InvalidArgumentException( 'Amounts must be greater than zero.' );
+	private static function amount( string $amount, bool $allow_zero, string $label = 'Amounts' ): string {
+		$amount = trim( $amount );
+		if ( '' === $amount && $allow_zero ) {
+			$amount = '0';
+		}
+		if ( 1 === preg_match( '/^\.[0-9]/', $amount ) ) {
+			$amount = '0' . $amount;
+		}
+		try {
+			$amount = Money::normalize( $amount );
+		} catch ( InvalidArgumentException ) {
+			throw new InvalidArgumentException( esc_html( $label ) . ' must be a plain number, for example 10 or 10.50.' );
+		}
+		if ( Money::compare( $amount, '0' ) < 0 || ( ! $allow_zero && Money::compare( $amount, '0' ) === 0 ) ) {
+			throw new InvalidArgumentException( esc_html( $label ) . ( $allow_zero ? ' cannot be negative.' : ' must be greater than zero.' ) );
 		}
 		return $amount;
 	}
@@ -295,7 +353,7 @@ final class Settings {
 		foreach ( is_array( $input ) ? $input : array() as $currency => $amount ) {
 			$currency = strtoupper( sanitize_text_field( (string) $currency ) );
 			if ( 1 === preg_match( '/^[A-Z]{3}$/', $currency ) && is_scalar( $amount ) ) {
-				$rates[ $currency ] = self::amount( (string) $amount, true );
+				$rates[ $currency ] = self::amount( (string) $amount, true, 'Fixed commission amounts' );
 			}
 		}
 		ksort( $rates );
@@ -321,9 +379,11 @@ final class Settings {
 			$result[ $event ] = array(
 				'enabled' => true,
 				'subject' => ucwords( str_replace( '_', ' ', $event ) ),
-				'body'    => "Hello {affiliate_name},\n\nYour affiliate program update: {event}.\n\n{site_name}",
+				'body'    => self::LEGACY_EMAIL_BODY,
 			);
 		}
+		$result['bank_profile_changed']['subject'] = 'Your payout details were changed';
+		$result['bank_profile_changed']['body']    = "Hello {affiliate_name},\n\nThe payout details on your {site_name} affiliate account were just added or changed.\n\nIf this was you, there is nothing else to do.\n\nIf it was not you, reply to this email or contact us straight away so we can secure your account and stop any payment.\n\n{site_name}";
 		return $result;
 	}
 
@@ -332,7 +392,11 @@ final class Settings {
 		$input  = is_array( $input ) ? $input : array();
 		$result = array();
 		foreach ( self::default_emails() as $event => $default ) {
-			$row              = is_array( $input[ $event ] ?? null ) ? $input[ $event ] : array();
+			$row = is_array( $input[ $event ] ?? null ) ? $input[ $event ] : array();
+			// Sites that saved the old generic wording get the clearer default for this alert.
+			if ( 'bank_profile_changed' === $event && is_string( $row['body'] ?? null ) && self::LEGACY_EMAIL_BODY === str_replace( "\r\n", "\n", trim( $row['body'] ) ) ) {
+				unset( $row['subject'], $row['body'] );
+			}
 			$result[ $event ] = array(
 				'enabled' => self::boolean( $row['enabled'] ?? $default['enabled'] ),
 				'subject' => mb_substr( sanitize_text_field( (string) ( $row['subject'] ?? $default['subject'] ) ), 0, 180 ),
